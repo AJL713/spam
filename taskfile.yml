@@ -671,6 +671,7 @@ tasks:
       - cp vendor/gambatte_libretro.so {{.OUT}}/System/
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
+      - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
         set -euo pipefail
@@ -721,6 +722,7 @@ tasks:
       - cp vendor/slot_ds.so {{.OUT}}/System/
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
+      - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
         set -euo pipefail

@@ -8,8 +8,12 @@ to the slot project.
 
 ## Status
 
-Early setup. The code is currently identical to slot at commit `8cf1fe5`
-(3 December 2026, the unreleased v1.17.0). Nothing has been released.
+Early development, based on slot at commit `8cf1fe5` (3 December 2026, the
+unreleased v1.17.0). Nothing has been released.
+
+- **RetroAchievements:** ported, not yet tested on a device. See
+  [crates/slot-achievements/README.md](crates/slot-achievements/README.md) for setup.
+- **Bluetooth audio:** proven by hand on an RG SP, not yet built in.
 
 ## Goals
 
@@ -36,7 +40,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
   [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md).
 - [mGBA](https://mgba.io), [gpSP](https://github.com/libretro/gpsp) and
   [Gambatte](https://github.com/libretro/gambatte-libretro), the emulator cores.
-- [BaseOS](https://github.com/pvaibhav/BaseOS) by pvaibhav.
+- [BaseOS](https://github.com/pvaibhav/BaseOS) by pvaibhav, whose
+  [slot fork](https://github.com/pvaibhav/slot) is the source of the
+  RetroAchievements support.
+- [rcheevos](https://github.com/RetroAchievements/rcheevos) by RetroAchievements.
 
 ## License
 

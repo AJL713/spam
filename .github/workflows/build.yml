@@ -1,0 +1,64 @@
+name: build
+
+# Builds the SD card files for H700 handhelds (RG SP, RG 34XX, RG 34XXSP) and
+# attaches them to the run as a zip. Nothing is published or released.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  card:
+    name: card tree
+    runs-on: ubuntu-24.04-arm
+    container: rust:1-bullseye
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zip, cmake, Task and Bun
+        run: |
+          set -eu
+          sed -i '/bullseye-security/d' /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends zip unzip cmake file
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.2.6"
+
+      - name: Name the build
+        id: name
+        run: echo "out=spam-$(echo "$GITHUB_SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the tree
+        run: task dist:device OUT="${{ steps.name.outputs.out }}"
+
+      - name: Check what was built
+        run: |
+          set -eu
+          out="${{ steps.name.outputs.out }}"
+          file "$out/System/slot" | grep -q aarch64
+          file "$out/System/mgba_libretro.so" | grep -q aarch64
+          file "$out/System/gpsp_libretro.so" | grep -q aarch64
+          file "$out/System/gambatte_libretro.so" | grep -q aarch64
+          test -f "$out/System/launch_frontend.sh"
+          test -f "$out/Config/retroachievements.toml.example"
+          test -f "$out/System/licenses/rcheevos-MIT.txt"
+
+      - name: Package
+        run: |
+          set -eu
+          out="${{ steps.name.outputs.out }}"
+          zip -qry "$out-h700.zip" "$out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.out }}-h700
+          path: ${{ steps.name.outputs.out }}-h700.zip
+          if-no-files-found: error
+          retention-days: 14
