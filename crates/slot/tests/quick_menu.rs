@@ -626,6 +626,7 @@ fn tools_holds_the_online_tools() {
             QuickRow::FetchArt,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt,
+            QuickRow::Achievements,
         ]
     );
     assert_eq!(
@@ -636,6 +637,7 @@ fn tools_holds_the_online_tools() {
             "Fetch Missing Art",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "RetroAchievements",
         ]
     );
     assert_eq!(QuickRow::WIFI.map(QuickRow::label), ["Wi-Fi", "Network"]);
