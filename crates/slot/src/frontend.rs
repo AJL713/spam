@@ -46,6 +46,7 @@ pub struct Frontend {
     draws: Vec<Draw>,
     picture: Option<Picture>,
     ds: crate::ds_view::DsView,
+    achievements: crate::achievement_ui::Notifications,
     polaroid_texes: Vec<TexId>,
     title_tex: Option<TexId>,
     faces: FaceBuilder,
@@ -624,6 +625,7 @@ impl Frontend {
             draws: Vec::new(),
             picture: None,
             ds: Default::default(),
+            achievements: crate::achievement_ui::Notifications::new(),
             polaroid_texes: Vec::new(),
             title_tex: None,
             faces: FaceBuilder::spawn(lid_root),
@@ -1199,7 +1201,11 @@ impl Frontend {
 
     fn draw_screen_list(&mut self, compositor: &mut Compositor, screen: Screen) {
         self.draws.clear();
+        self.achievements.update(&mut self.session, compositor);
         self.session.app().draw_screen(screen, &mut self.draws);
+        if screen == Screen::Top {
+            self.achievements.draw(&self.session, &mut self.draws);
+        }
         if screen == Screen::Top || self.draws.iter().any(|d| matches!(d, Draw::Game)) {
             self.ds
                 .swap_game(&mut self.draws, &self.session, compositor, screen);
@@ -1545,11 +1551,11 @@ impl Frontend {
     }
 
     pub fn powering_off(&self) -> bool {
-        self.session.app().ready_to_power_off()
+        self.session.app().ready_to_power_off() && self.session.achievement_flush_ready()
     }
 
     pub fn restarting(&self) -> bool {
-        self.session.app().ready_to_restart()
+        self.session.app().ready_to_restart() && self.session.achievement_flush_ready()
     }
 
     pub fn restart(&mut self) {
@@ -1567,7 +1573,7 @@ impl Frontend {
     }
 
     pub fn repairing(&self) -> bool {
-        self.session.app().ready_to_repair()
+        self.session.app().ready_to_repair() && self.session.achievement_flush_ready()
     }
 
     pub fn repair(&mut self) {
@@ -1592,6 +1598,10 @@ impl Frontend {
         self.session.app_mut().flush_resume();
         self.session.app_mut().settle_saves();
         self.session.app_mut().clear_loading_mark();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !self.session.achievement_flush_ready() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 

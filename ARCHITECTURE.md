@@ -22,6 +22,7 @@ spam does not build or ship a kernel or an operating system.
 | `crates/slot-store` | Settings, game library and files on the card |
 | `crates/slot-input` | Buttons and gestures |
 | `crates/slot-power` | Battery, lid, sleep and sound card detection |
+| `crates/slot-achievements` | RetroAchievements (spam only) |
 | `crates/slot-android` | Android wrapper for one non-Linux device |
 | `card/System` | Shell scripts that run on the device, each with a test in `card/` |
 | `cores/` | Patches for the emulator cores |
@@ -31,9 +32,18 @@ spam does not build or ship a kernel or an operating system.
 
 ## Where spam differs from slot
 
-Nothing yet. Planned, each in its own crate:
+- `crates/slot-achievements`: RetroAchievements through the vendored
+  [rcheevos](https://github.com/RetroAchievements/rcheevos) library (MIT). Ported
+  from [pvaibhav/slot](https://github.com/pvaibhav/slot). It wraps the running
+  core, reads its memory each frame, and queues unlocks to disk so they survive
+  being offline. Hooks: `Session` starts the service and wraps the core,
+  `crates/slot/src/achievement_ui.rs` draws the unlock banner and the footer
+  sync icon, and `slot-retro` exposes core memory through
+  `RetroCore::achievement_memory`. Its own notes are in
+  `crates/slot-achievements/README.md`.
 
-- `slot-achievements`: RetroAchievements through the rcheevos library.
+Planned:
+
 - `slot-bluetooth`: pairing and Bluetooth audio output. BaseOS already ships
   BlueZ and BlueALSA. slot already uses the radio for link-play invites
   (`crates/slot/src/ble.rs`, `card/System/slotlink.sh`), so one owner must
