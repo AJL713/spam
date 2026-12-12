@@ -1022,3 +1022,26 @@ fn indexing_a_renamed_rom_is_announced_while_https_is_stalled() {
     assert!(Readiness::default().scan(root.path()).contains(&new));
     drop(release);
 }
+
+#[test]
+fn a_filled_in_example_is_reported_and_an_untouched_one_is_not() {
+    let d = tempfile::tempdir().unwrap();
+    let config = d.path().join("Config");
+    std::fs::create_dir_all(&config).unwrap();
+    let example = config.join("retroachievements.toml.example");
+    std::fs::write(
+        &example,
+        "enabled = true\nusername = \"\"\npassword = \"\"\n",
+    )
+    .unwrap();
+    assert_eq!(crate::misnamed_config(d.path()), None);
+    std::fs::write(
+        &example,
+        "enabled = true\nusername = \"ash\"\npassword = \"x\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        crate::misnamed_config(d.path()),
+        Some("retroachievements.toml.example")
+    );
+}

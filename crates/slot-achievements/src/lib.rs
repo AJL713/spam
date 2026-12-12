@@ -237,6 +237,20 @@ struct Playing {
     warned_gap: bool,
 }
 
+/// A filled-in account left under a name slot does not read, such as the shipped example
+/// or the `.txt` a Windows editor adds. An untouched example is not a mistake.
+fn misnamed_config(root: &std::path::Path) -> Option<&'static str> {
+    [
+        "retroachievements.toml.example",
+        "retroachievements.toml.txt",
+    ]
+    .into_iter()
+    .find(|name| {
+        Config::read(&root.join("Config").join(name))
+            .is_ok_and(|config| !config.username.trim().is_empty())
+    })
+}
+
 fn run(
     root: PathBuf,
     enabled: Arc<AtomicBool>,
@@ -248,6 +262,13 @@ fn run(
 ) {
     let config_path = root.join("Config/retroachievements.toml");
     if !config_path.exists() {
+        if let Some(name) = misnamed_config(&root) {
+            status.set(SyncStatus::Attention);
+            let _ = notices.send(Notice::status(
+                0,
+                &format!("Achievements are off: rename Config/{name} to retroachievements.toml"),
+            ));
+        }
         return;
     }
     let config = match Config::read(&config_path) {
