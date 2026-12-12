@@ -303,8 +303,9 @@ impl<R: Read> Read for Stoppable<R> {
 }
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
-pub const LATEST: &str = "https://slot-cfw.fyi/versions.json";
-const RELEASES: &str = "https://github.com/slot-cfw/slot/releases/download";
+// spam checks its own channel so a slot release can never install over a spam build.
+pub const LATEST: &str = "https://raw.githubusercontent.com/AJL713/spam/main/versions.json";
+const RELEASES: &str = "https://github.com/AJL713/spam/releases/download";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
 #[derive(Debug, Clone, Copy)]
