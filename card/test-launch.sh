@@ -73,6 +73,18 @@ logo_boot
 grep -q 'INSTALLING BOOT LOGO' "$TMP/splash.log" || fail "going back to the slot logo showed no pill"
 
 setup
+mkdir -p "$TMP/card/Config" "$TMP/card/Cache" "$TMP/card/System/bootlogos"
+echo mine > "$TMP/card/Config/bootlogo.bmp"
+echo slot > "$TMP/card/System/bootlogos/slot.bmp"
+cp "$TMP/card/Config/bootlogo.bmp" "$TMP/card/Cache/bootlogo.installed"
+echo "boot_logo=slot" > "$TMP/card/Config/spam.conf"
+logo_boot
+grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a logo picked in the menu was not installed"
+cp "$TMP/card/System/bootlogos/slot.bmp" "$TMP/card/Cache/bootlogo.installed"
+logo_boot
+! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "the picked logo was installed again"
+
+setup
 logo_boot
 [ ! -s "$TMP/splash.log" ] || fail "a card with no logo showed a pill"
 ! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a card with no logo ran the install"

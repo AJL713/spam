@@ -1,5 +1,6 @@
 //! Optional, softcore RetroAchievements. Emulator threads only copy RAM into a bounded,
 //! nonblocking queue; evaluation/storage and HTTPS each have their own worker.
+mod account;
 mod badges;
 mod core;
 mod library;
@@ -16,6 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
+pub use account::Account;
 pub use badges::{load_badge, BadgeImage};
 pub use ready::Readiness;
 use slot_retro::{AchievementMemory, RetroCore};

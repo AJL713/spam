@@ -68,6 +68,7 @@ pub mod server;
 pub mod session;
 pub mod shot_loader;
 pub mod shot_writer;
+pub mod spam_menu;
 pub mod state_writer;
 pub mod studio;
 pub mod studio_faces;

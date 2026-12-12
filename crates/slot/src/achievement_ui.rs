@@ -153,6 +153,7 @@ impl Notifications {
             }
         }
         let status = session.achievement_sync_status();
+        session.app_mut().set_achievement_status(status);
         let visible = status == SyncStatus::Syncing || session.achievement_sync_pending();
         let theme = usize::from(session.app().light());
         let icon = self.sync.and_then(|faces| {

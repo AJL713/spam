@@ -1,0 +1,9 @@
+[package]
+name = "spam-settings"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Card settings that spam adds on top of slot: power, boot logo and Bluetooth audio"
+
+[dependencies]

@@ -58,6 +58,7 @@ bt() {
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
 		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 \
+		AGS_SPAM_CONF="$TMP/spam.conf" \
 		sh "$SCRIPT" "$@"
 }
 
@@ -142,6 +143,22 @@ grep -qx 'bt up' "$TMP/slotlink.log" || fail "wake did not bring the radio back"
 reset no no no
 bt sleep || fail "sleep with nothing paired exited $?"
 [ ! -e "$TMP/slotlink.log" ] || fail "sleep touched a radio that btaudio never held"
+
+# Switched off in the menu: the headset is left alone and the services this script
+# started come down once.
+reset yes yes yes
+echo "bluetooth=off" > "$TMP/spam.conf"
+echo "$MAC" > "$TMP/run/slotbt.audio"
+: > "$TMP/run/slotbt.hold"
+bt once || fail "once with Bluetooth switched off exited $?"
+[ ! -e "$TMP/slotlink.log" ] || fail "switched off, but the radio was asked for"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "switched off, but a route was left"
+[ ! -e "$TMP/run/slotbt.hold" ] || fail "switched off, but the radio stayed held"
+grep -q 'stop bluetooth' "$TMP/systemctl.log" || fail "switched off, but BlueZ kept running"
+rm -f "$TMP/systemctl.log"
+bt once || fail "a second pass while switched off exited $?"
+[ ! -e "$TMP/systemctl.log" ] || fail "switched off, but BlueZ was stopped on every pass"
+rm -f "$TMP/spam.conf"
 
 bt sideways 2>/dev/null && rc=0 || rc=$?
 [ "$rc" = 2 ] || fail "bad verb exited $rc, want 2"

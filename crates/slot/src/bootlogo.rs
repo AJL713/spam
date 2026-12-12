@@ -3,8 +3,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const CARD_LOGO: &str = "System/bootlogo.bmp";
-pub const USER_LOGO: &str = "Config/bootlogo.bmp";
+use spam_settings::BootLogo;
+
+pub const CARD_LOGO: &str = spam_settings::logo::SPAM_LOGO;
+pub const USER_LOGO: &str = spam_settings::logo::USER_LOGO;
 pub const INSTALLED_COPY: &str = "Cache/bootlogo.installed";
 const LOGO: &str = "bootlogo.bmp";
 const ORIGINAL: &str = "bootlogo.baseos.bmp";
@@ -203,26 +205,25 @@ fn replace(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// The logo the settings menu picked, or the user's own file when nothing was picked.
 pub fn chosen(card: &Path) -> Option<Logo> {
-    if let Ok(logo) = fs::read(card.join(USER_LOGO)) {
-        return Some(Logo::Exact(logo));
+    let pick = BootLogo::load(card);
+    let bytes = fs::read(card.join(pick.file())).ok()?;
+    if !pick.fills_panel() {
+        return Some(Logo::Exact(bytes));
     }
-    let shipped = fs::read(card.join(CARD_LOGO)).ok()?;
-    if decode(&shipped).is_none() {
-        eprintln!("slot: bootlogo: {CARD_LOGO} is not a 24-bit bmp, skipping it");
+    if decode(&bytes).is_none() {
+        eprintln!(
+            "slot: bootlogo: {} is not a 24-bit bmp, skipping it",
+            pick.file()
+        );
         return None;
     }
-    Some(Logo::Wordmark(shipped))
+    Some(Logo::Wordmark(bytes))
 }
 
 pub fn remember(card: &Path) {
-    let user = card.join(USER_LOGO);
-    let source = if user.is_file() {
-        user
-    } else {
-        card.join(CARD_LOGO)
-    };
-    let Ok(logo) = fs::read(source) else {
+    let Ok(logo) = fs::read(card.join(BootLogo::load(card).file())) else {
         return;
     };
     let copy = card.join(INSTALLED_COPY);

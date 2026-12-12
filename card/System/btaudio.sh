@@ -17,6 +17,7 @@ SYSTEMCTL="${AGS_SYSTEMCTL:-systemctl}"
 PIDOF="${AGS_PIDOF:-pidof}"
 KILLALL="${AGS_KILLALL:-killall}"
 STORE="${AGS_BT_STORE:-/var/lib/bluetooth}"
+CONF="${AGS_SPAM_CONF:-$SD/Config/spam.conf}"
 EVERY="${AGS_BT_EVERY:-10}"
 SCAN_S="${AGS_BT_SCAN_S:-15}"
 CONNECT_S="${AGS_BT_CONNECT_S:-8}"
@@ -72,8 +73,19 @@ unroute() {
 	rm -f "$ROUTE" "$ROUTE.tmp"
 }
 
+# Settings > System > Bluetooth Audio writes bluetooth=off to spam.conf.
+enabled() {
+	[ "$(sed -n 's/^bluetooth=//p' "$CONF" 2>/dev/null | tail -1)" != off ]
+}
+
 once() {
 	[ -e "$ASLEEP" ] && return 0
+	if ! enabled; then
+		unroute
+		# The hold file means this script brought the services up, so it takes them down.
+		[ -e "$HOLD" ] && stop
+		return 0
+	fi
 	macs="$(paired)"
 	if [ -z "$macs" ]; then
 		unroute

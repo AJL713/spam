@@ -41,6 +41,7 @@ use crate::persist::{self, Snapshot};
 use crate::print_scene::{print_draws, Cue, PrintArtState, PrintFrame, PrintTextures};
 use crate::romm::{no_romm_jobs, PairFail, RommEvent, RommJob, RommJobs};
 use crate::server::{ServerNet, ServerPaper, ServerSession};
+use crate::spam_menu::{Entry, SpamMenu};
 use crate::unwrap_scene::{unwrap_draws, UnwrapScene, UnwrapTextures};
 use crate::update::{
     no_update_jobs, Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs,
@@ -482,6 +483,7 @@ pub enum KeyboardFor {
     RommServer,
     RommPort,
     Nickname,
+    Spam(Entry),
 }
 
 pub struct NetLegends {
@@ -750,6 +752,8 @@ pub struct App {
     quick_romm_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     quick_kid_shelf_faces: Option<[(TexId, u32, u32); 2]>,
     quick_nickname_faces: Option<[(TexId, u32, u32); 2]>,
+    quick_spam_faces: [Option<[(TexId, u32, u32); 2]>; slot_ui::SPAM_TEXT_ROWS.len()],
+    spam: SpamMenu,
     kid_faces: Vec<(TexId, u32, u32)>,
     kid_prompt: Option<KidMode>,
     kid_unlocked: bool,
@@ -1286,6 +1290,8 @@ impl App {
             quick_romm_faces: [None; 4],
             quick_kid_shelf_faces: None,
             quick_nickname_faces: None,
+            quick_spam_faces: [None; slot_ui::SPAM_TEXT_ROWS.len()],
+            spam: SpamMenu::default(),
             kid_faces: Vec::new(),
             kid_prompt: None,
             kid_unlocked: false,
@@ -1384,6 +1390,7 @@ impl App {
         app.give_wallpapers(root);
         tell_libc_the_zone(app.state.zone);
         app.romm = crate::romm::RommConf::load(root);
+        app.spam = SpamMenu::load(root);
         app.gifts = crate::romm::Gifts::load(root);
         app.carousel = read_carousel(root);
         app.shortcuts = read_shortcuts(root);
@@ -2956,7 +2963,25 @@ impl App {
                 crate::romm::Protocol::Http => QuickValue::Http,
             }),
             QuickRow::RommSelfSigned => Some(QuickValue::flag(self.romm.self_signed)),
+            row if SpamMenu::owns(row) => self.spam.value(row),
             QuickRow::Romm
+            | QuickRow::Bluetooth
+            | QuickRow::BtPower
+            | QuickRow::BtHeadset
+            | QuickRow::BtPair
+            | QuickRow::BtFound
+            | QuickRow::BtForget
+            | QuickRow::Sleep
+            | QuickRow::SleepSuspend
+            | QuickRow::SleepOffAfter
+            | QuickRow::SleepLidWake
+            | QuickRow::SleepCpuScaling
+            | QuickRow::BootLogo
+            | QuickRow::Achievements
+            | QuickRow::RaEnabled
+            | QuickRow::RaUsername
+            | QuickRow::RaPassword
+            | QuickRow::RaStatus
             | QuickRow::RommServer
             | QuickRow::KidShelf
             | QuickRow::Nickname
@@ -3810,6 +3835,7 @@ impl App {
         if self.romm.protocol == crate::romm::Protocol::Http {
             hidden.push(QuickRow::RommSelfSigned);
         }
+        self.spam.hide(&mut hidden);
         hidden
     }
 
@@ -6561,6 +6587,27 @@ impl App {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
             QuickRow::RommStatus | QuickRow::RommPairedServer => {}
+            QuickRow::Bluetooth | QuickRow::Sleep | QuickRow::Achievements => {
+                self.spam.refresh();
+                if let Some(row) = row.child() {
+                    let row = row.shown(&self.hidden_rows())[0];
+                    self.phase = Phase::QuickMenu { row };
+                }
+            }
+            QuickRow::BtPower
+            | QuickRow::BtHeadset
+            | QuickRow::BtPair
+            | QuickRow::BtFound
+            | QuickRow::BtForget
+            | QuickRow::SleepSuspend
+            | QuickRow::SleepOffAfter
+            | QuickRow::SleepLidWake
+            | QuickRow::SleepCpuScaling
+            | QuickRow::BootLogo
+            | QuickRow::RaEnabled
+            | QuickRow::RaUsername
+            | QuickRow::RaPassword
+            | QuickRow::RaStatus => self.open_spam_row(row),
             QuickRow::Screen
             | QuickRow::ScreenGeneral
             | QuickRow::Game
@@ -6688,7 +6735,71 @@ impl App {
         }
     }
 
+    /// A on one of spam's rows. Rows that take text open slot's keyboard.
+    fn open_spam_row(&mut self, row: QuickRow) {
+        let entry = self.spam.open(row, self.clock);
+        self.keep_quick_row_shown();
+        match entry {
+            Some(Entry::Username) => {
+                let text = self.spam.username().to_string();
+                self.open_keyboard(
+                    "RetroAchievements Username",
+                    None,
+                    KeyboardFor::Spam(Entry::Username),
+                    slot_ui::Layout::General,
+                    &text,
+                );
+            }
+            Some(Entry::Password) => self.open_keyboard(
+                "RetroAchievements Password",
+                None,
+                KeyboardFor::Spam(Entry::Password),
+                slot_ui::Layout::General,
+                "",
+            ),
+            None => {}
+        }
+    }
+
+    /// A change can hide the row the pointer is on, such as Found once a headset pairs.
+    fn keep_quick_row_shown(&mut self) {
+        if let Phase::QuickMenu { row } = self.phase {
+            let shown = row.shown(&self.hidden_rows());
+            if !shown.contains(&row) {
+                if let Some(first) = shown.first() {
+                    self.phase = Phase::QuickMenu { row: *first };
+                }
+            }
+        }
+    }
+
+    fn tick_spam(&mut self) {
+        let page_open =
+            matches!(self.phase, Phase::QuickMenu { row } if row.page() == QuickRow::BLUETOOTH);
+        self.spam.tick(self.clock, page_open);
+        self.keep_quick_row_shown();
+    }
+
+    pub fn spam_texts(&self) -> [String; slot_ui::SPAM_TEXT_ROWS.len()] {
+        self.spam.texts()
+    }
+
+    pub fn set_quick_spam_faces(
+        &mut self,
+        faces: [Option<[(TexId, u32, u32); 2]>; slot_ui::SPAM_TEXT_ROWS.len()],
+    ) {
+        self.quick_spam_faces = faces;
+    }
+
+    pub fn set_achievement_status(&mut self, status: slot_achievements::SyncStatus) {
+        self.spam.set_sync(status);
+    }
+
     fn change_setting(&mut self, row: QuickRow, right: bool) {
+        if SpamMenu::owns(row) {
+            self.spam.step(row, right, self.clock);
+            return self.keep_quick_row_shown();
+        }
         match row {
             QuickRow::RommProtocol => {
                 self.romm.protocol = match self.romm.protocol {
@@ -7019,6 +7130,23 @@ impl App {
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::Nickname
+            | QuickRow::Bluetooth
+            | QuickRow::BtPower
+            | QuickRow::BtHeadset
+            | QuickRow::BtPair
+            | QuickRow::BtFound
+            | QuickRow::BtForget
+            | QuickRow::Sleep
+            | QuickRow::SleepSuspend
+            | QuickRow::SleepOffAfter
+            | QuickRow::SleepLidWake
+            | QuickRow::SleepCpuScaling
+            | QuickRow::BootLogo
+            | QuickRow::Achievements
+            | QuickRow::RaEnabled
+            | QuickRow::RaUsername
+            | QuickRow::RaPassword
+            | QuickRow::RaStatus
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -7677,6 +7805,7 @@ impl App {
         self.take_art_events();
         self.take_romm_events();
         self.romm_tick(self.now());
+        self.tick_spam();
         self.take_update_events();
         self.play_hold();
         self.repeat_held_dir();
@@ -8481,6 +8610,7 @@ impl App {
                     wallpaper: self.quick_wallpaper_faces,
                     networks: self.quick_network_faces,
                     romm: self.quick_romm_faces,
+                    spam: self.quick_spam_faces,
                     kid_shelf: self.quick_kid_shelf_faces,
                     nickname: self.quick_nickname_faces,
                     faces: self.quick_menu_faces.as_ref(),
@@ -8706,6 +8836,7 @@ impl App {
                 wallpaper: None,
                 networks: None,
                 romm: [None; 4],
+                spam: [None; slot_ui::SPAM_TEXT_ROWS.len()],
                 kid_shelf: None,
                 nickname: None,
                 faces: self.quick_menu_faces.as_ref(),
@@ -14166,6 +14297,10 @@ impl App {
                 self.state.nickname = crate::invite::cut_name(text.trim()).to_string();
                 self.keyboard = None;
                 self.persist();
+            }
+            KeyboardFor::Spam(entry) => {
+                self.spam.typed(entry, &text);
+                self.keyboard = None;
             }
             KeyboardFor::RommPort => {
                 let port = match text.trim() {

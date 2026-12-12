@@ -146,10 +146,27 @@ pub enum QuickRow {
     Overlay,
     BatteryDisplay,
     System,
+    Bluetooth,
+    BtPower,
+    BtHeadset,
+    BtPair,
+    BtFound,
+    BtForget,
+    Sleep,
+    SleepSuspend,
+    SleepOffAfter,
+    SleepLidWake,
+    SleepCpuScaling,
+    BootLogo,
+    Achievements,
+    RaEnabled,
+    RaUsername,
+    RaPassword,
+    RaStatus,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 135 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 152 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -287,6 +304,23 @@ impl QuickRow {
         QuickRow::Overlay,
         QuickRow::BatteryDisplay,
         QuickRow::System,
+        QuickRow::Bluetooth,
+        QuickRow::BtPower,
+        QuickRow::BtHeadset,
+        QuickRow::BtPair,
+        QuickRow::BtFound,
+        QuickRow::BtForget,
+        QuickRow::Sleep,
+        QuickRow::SleepSuspend,
+        QuickRow::SleepOffAfter,
+        QuickRow::SleepLidWake,
+        QuickRow::SleepCpuScaling,
+        QuickRow::BootLogo,
+        QuickRow::Achievements,
+        QuickRow::RaEnabled,
+        QuickRow::RaUsername,
+        QuickRow::RaPassword,
+        QuickRow::RaStatus,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -309,11 +343,14 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 7] = [
+    pub const SYSTEM: [QuickRow; 10] = [
         QuickRow::Wifi,
+        QuickRow::Bluetooth,
         QuickRow::DateTime,
         QuickRow::Nickname,
         QuickRow::LidOff,
+        QuickRow::Sleep,
+        QuickRow::BootLogo,
         QuickRow::BatteryDisplay,
         QuickRow::CheckUpdates,
         QuickRow::About,
@@ -321,12 +358,35 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 3 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 4 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
         QuickRow::FetchArt,
         #[cfg(feature = "nds")]
         QuickRow::FetchBoxArt,
+        QuickRow::Achievements,
+    ];
+
+    pub const BLUETOOTH: [QuickRow; 5] = [
+        QuickRow::BtPower,
+        QuickRow::BtHeadset,
+        QuickRow::BtForget,
+        QuickRow::BtPair,
+        QuickRow::BtFound,
+    ];
+
+    pub const SLEEP: [QuickRow; 4] = [
+        QuickRow::SleepSuspend,
+        QuickRow::SleepOffAfter,
+        QuickRow::SleepLidWake,
+        QuickRow::SleepCpuScaling,
+    ];
+
+    pub const ACHIEVEMENTS: [QuickRow; 4] = [
+        QuickRow::RaEnabled,
+        QuickRow::RaUsername,
+        QuickRow::RaPassword,
+        QuickRow::RaStatus,
     ];
 
     pub const ROMM: [QuickRow; 8] = [
@@ -554,9 +614,27 @@ impl QuickRow {
             | QuickRow::BatteryDisplay
             | QuickRow::CheckUpdates
             | QuickRow::About
-            | QuickRow::Nickname => &QuickRow::SYSTEM,
+            | QuickRow::Nickname
+            | QuickRow::Bluetooth
+            | QuickRow::Sleep
+            | QuickRow::BootLogo => &QuickRow::SYSTEM,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
-            QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server => &QuickRow::NETWORK,
+            QuickRow::BtPower
+            | QuickRow::BtHeadset
+            | QuickRow::BtForget
+            | QuickRow::BtPair
+            | QuickRow::BtFound => &QuickRow::BLUETOOTH,
+            QuickRow::SleepSuspend
+            | QuickRow::SleepOffAfter
+            | QuickRow::SleepLidWake
+            | QuickRow::SleepCpuScaling => &QuickRow::SLEEP,
+            QuickRow::RaEnabled
+            | QuickRow::RaUsername
+            | QuickRow::RaPassword
+            | QuickRow::RaStatus => &QuickRow::ACHIEVEMENTS,
+            QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server | QuickRow::Achievements => {
+                &QuickRow::NETWORK
+            }
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => &QuickRow::NETWORK,
             QuickRow::RommProtocol
@@ -616,6 +694,9 @@ impl QuickRow {
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
             QuickRow::WifiPower => Some(QuickRow::Wifi),
+            QuickRow::BtPower => Some(QuickRow::Bluetooth),
+            QuickRow::SleepSuspend => Some(QuickRow::Sleep),
+            QuickRow::RaEnabled => Some(QuickRow::Achievements),
             QuickRow::ControlsShelf => Some(QuickRow::Controls),
             QuickRow::ShelfPrev => Some(QuickRow::ControlsShelf),
             QuickRow::CollPrev => Some(QuickRow::ControlsCollections),
@@ -658,6 +739,9 @@ impl QuickRow {
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
             QuickRow::Wifi => Some(QuickRow::WIFI[0]),
+            QuickRow::Bluetooth => Some(QuickRow::BLUETOOTH[0]),
+            QuickRow::Sleep => Some(QuickRow::SLEEP[0]),
+            QuickRow::Achievements => Some(QuickRow::ACHIEVEMENTS[0]),
             QuickRow::Controls => Some(QuickRow::CONTROL_PAGES[0]),
             QuickRow::ControlsShelf => Some(QuickRow::SHELF_KEYS[0]),
             QuickRow::ControlsCollections => Some(QuickRow::COLLECTION_KEYS[0]),
@@ -740,6 +824,22 @@ impl QuickRow {
             QuickRow::CheckUpdates => "Check for Updates",
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
+            QuickRow::Bluetooth | QuickRow::BtPower => "Bluetooth Audio",
+            QuickRow::BtHeadset => "Headset",
+            QuickRow::BtForget => "Forget Headset",
+            QuickRow::BtPair => "Pair New Headset",
+            QuickRow::BtFound => "Found",
+            QuickRow::Sleep => "Sleep",
+            QuickRow::SleepSuspend => "Deep Sleep",
+            QuickRow::SleepOffAfter => "Power Off After",
+            QuickRow::SleepLidWake => "Wake on Lid Open",
+            QuickRow::SleepCpuScaling => "CPU Scaling",
+            QuickRow::BootLogo => "Boot Logo",
+            QuickRow::Achievements => "RetroAchievements",
+            QuickRow::RaEnabled => "Achievements",
+            QuickRow::RaUsername => "Username",
+            QuickRow::RaPassword => "Password",
+            QuickRow::RaStatus => "Status",
             QuickRow::Romm => "RomM",
             QuickRow::RommProtocol => "Protocol",
             QuickRow::RommServer | QuickRow::RommPairedServer => "Server",
@@ -864,6 +964,14 @@ impl QuickRow {
                 | QuickRow::RommPort
                 | QuickRow::RommPair
                 | QuickRow::RommDisconnect
+                | QuickRow::Bluetooth
+                | QuickRow::BtForget
+                | QuickRow::BtPair
+                | QuickRow::BtFound
+                | QuickRow::Sleep
+                | QuickRow::Achievements
+                | QuickRow::RaUsername
+                | QuickRow::RaPassword
         )
     }
 
@@ -998,10 +1106,21 @@ pub enum QuickValue {
     Both,
     Icon,
     Percentage,
+    LidSetting,
+    Hour1,
+    Hour2,
+    Hour4,
+    Hour8,
+    Hour12,
+    Hour24,
+    LogoSlot,
+    LogoSpam,
+    LogoSpamFull,
+    Custom,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 57] = [
+    pub const ALL: [QuickValue; 68] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1059,6 +1178,17 @@ impl QuickValue {
         QuickValue::Both,
         QuickValue::Icon,
         QuickValue::Percentage,
+        QuickValue::LidSetting,
+        QuickValue::Hour1,
+        QuickValue::Hour2,
+        QuickValue::Hour4,
+        QuickValue::Hour8,
+        QuickValue::Hour12,
+        QuickValue::Hour24,
+        QuickValue::LogoSlot,
+        QuickValue::LogoSpam,
+        QuickValue::LogoSpamFull,
+        QuickValue::Custom,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1087,6 +1217,17 @@ impl QuickValue {
         QuickValue::Min10,
         QuickValue::Min15,
         QuickValue::Min30,
+    ];
+
+    /// Waits before a sleeping device powers off. Lid Setting follows Lid Power Off.
+    pub const OFF_AFTER: [QuickValue; 7] = [
+        QuickValue::LidSetting,
+        QuickValue::Hour1,
+        QuickValue::Hour2,
+        QuickValue::Hour4,
+        QuickValue::Hour8,
+        QuickValue::Hour12,
+        QuickValue::Hour24,
     ];
 
     pub fn index(self) -> usize {
@@ -1152,6 +1293,17 @@ impl QuickValue {
             QuickValue::Ghosting => "Ghosting",
             QuickValue::Https => "HTTPS",
             QuickValue::Http => "HTTP",
+            QuickValue::LidSetting => "Lid Setting",
+            QuickValue::Hour1 => "1 hr",
+            QuickValue::Hour2 => "2 hr",
+            QuickValue::Hour4 => "4 hr",
+            QuickValue::Hour8 => "8 hr",
+            QuickValue::Hour12 => "12 hr",
+            QuickValue::Hour24 => "24 hr",
+            QuickValue::LogoSlot => "Slot",
+            QuickValue::LogoSpam => "Spam",
+            QuickValue::LogoSpamFull => "Spam Full Screen",
+            QuickValue::Custom => "Custom",
         }
     }
 
@@ -1179,6 +1331,18 @@ impl QuickValue {
             QuickValue::Min10 => 10,
             QuickValue::Min15 => 15,
             QuickValue::Min30 => 30,
+            _ => return None,
+        })
+    }
+
+    pub fn hours(self) -> Option<u16> {
+        Some(match self {
+            QuickValue::Hour1 => 1,
+            QuickValue::Hour2 => 2,
+            QuickValue::Hour4 => 4,
+            QuickValue::Hour8 => 8,
+            QuickValue::Hour12 => 12,
+            QuickValue::Hour24 => 24,
             _ => return None,
         })
     }
@@ -1681,6 +1845,16 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 
 pub type FacePair = [(TexId, u32, u32); 2];
 
+/// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
+pub const SPAM_TEXT_ROWS: [QuickRow; 6] = [
+    QuickRow::BtHeadset,
+    QuickRow::BtPair,
+    QuickRow::BtFound,
+    QuickRow::RaUsername,
+    QuickRow::RaPassword,
+    QuickRow::RaStatus,
+];
+
 pub struct QuickMenuFaces {
     pub labels: Vec<[(TexId, u32, u32); 2]>,
     pub pointer: (TexId, u32, u32),
@@ -1698,6 +1872,8 @@ pub struct QuickMenu<'a> {
     pub wallpaper: Option<[(TexId, u32, u32); 2]>,
     pub networks: Option<[(TexId, u32, u32); 2]>,
     pub romm: [Option<[(TexId, u32, u32); 2]>; 4],
+    /// Text values of spam's rows, in `SPAM_TEXT_ROWS` order.
+    pub spam: [Option<[(TexId, u32, u32); 2]>; SPAM_TEXT_ROWS.len()],
     pub kid_shelf: Option<[(TexId, u32, u32); 2]>,
     pub nickname: Option<[(TexId, u32, u32); 2]>,
     pub faces: Option<&'a QuickMenuFaces>,
@@ -1779,6 +1955,11 @@ impl QuickMenu<'_> {
                 }
                 QuickRow::RommPort => self.romm[2].map(|c| c[lit as usize]),
                 QuickRow::RommStatus => self.romm[3].map(|c| c[lit as usize]),
+                _ if SPAM_TEXT_ROWS.contains(&row) => SPAM_TEXT_ROWS
+                    .iter()
+                    .position(|r| *r == row)
+                    .and_then(|i| self.spam[i])
+                    .map(|c| c[lit as usize]),
                 QuickRow::KidShelf => self.kid_shelf.map(|c| c[lit as usize]),
                 QuickRow::Nickname => self.nickname.map(|c| c[lit as usize]),
                 QuickRow::Palette | QuickRow::GbPalette => self.palette.map(|c| c[lit as usize]),

@@ -101,9 +101,12 @@ fn the_rows_run_in_the_order_the_user_chose() {
         QuickRow::SYSTEM.map(QuickRow::label),
         [
             "Wi-Fi",
+            "Bluetooth Audio",
             "Date & Time",
             "Nickname",
             "Lid Power Off",
+            "Sleep",
+            "Boot Logo",
             "Battery Display",
             "Check for Updates",
             "About"
@@ -221,7 +224,15 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::RommPort,
             QuickRow::RommPair,
             QuickRow::RommDisconnect,
-            QuickRow::System
+            QuickRow::System,
+            QuickRow::Bluetooth,
+            QuickRow::BtPair,
+            QuickRow::BtFound,
+            QuickRow::BtForget,
+            QuickRow::Sleep,
+            QuickRow::Achievements,
+            QuickRow::RaUsername,
+            QuickRow::RaPassword
         ]
     );
     for page in [
@@ -324,6 +335,17 @@ fn the_values_read_as_the_menu_prints_them() {
             "Both",
             "Icon",
             "Percentage",
+            "Lid Setting",
+            "1 hr",
+            "2 hr",
+            "4 hr",
+            "8 hr",
+            "12 hr",
+            "24 hr",
+            "Slot",
+            "Spam",
+            "Spam Full Screen",
+            "Custom",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);
@@ -851,7 +873,42 @@ fn tools_labels() -> Vec<&'static str> {
     if cfg!(feature = "nds") {
         labels.push("Fetch Box Art");
     }
+    labels.push("RetroAchievements");
     labels
+}
+
+#[test]
+fn spam_pages_hang_off_system_and_tools() {
+    for (page, parent, grandparent) in [
+        (
+            &QuickRow::BLUETOOTH[..],
+            QuickRow::Bluetooth,
+            QuickRow::System,
+        ),
+        (&QuickRow::SLEEP[..], QuickRow::Sleep, QuickRow::System),
+        (
+            &QuickRow::ACHIEVEMENTS[..],
+            QuickRow::Achievements,
+            QuickRow::Network,
+        ),
+    ] {
+        assert!(parent.opens());
+        assert_eq!(parent.child(), Some(page[0]));
+        assert_eq!(parent.parent(), Some(grandparent));
+        for row in page {
+            assert_eq!(row.page(), page, "{row:?}");
+            assert_eq!(row.parent(), Some(parent), "{row:?}");
+        }
+    }
+    assert_eq!(QuickRow::BootLogo.parent(), Some(QuickRow::System));
+    assert!(!QuickRow::BootLogo.opens());
+    for row in slot_ui::SPAM_TEXT_ROWS {
+        assert!(QuickRow::ALL.contains(&row));
+    }
+    assert_eq!(
+        QuickValue::OFF_AFTER.map(|v| v.hours()),
+        [None, Some(1), Some(2), Some(4), Some(8), Some(12), Some(24)]
+    );
 }
 
 #[test]

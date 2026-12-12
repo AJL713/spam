@@ -2520,6 +2520,7 @@ dependencies = [
  "slot-retro",
  "slot-store",
  "slot-ui",
+ "spam-settings",
  "tempfile",
  "tungstenite",
  "ureq",
@@ -2646,6 +2647,10 @@ checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "spam-settings"
+version = "0.1.0"
 
 [[package]]
 name = "stable_deref_trait"

@@ -1,0 +1,47 @@
+# spam settings menus
+
+spam adds four things to slot's settings menu. They follow the existing pages: up and down
+to move, left and right to change a value, A to open or toggle, B to go back.
+
+| Where | Row | What it does | Stored in |
+| --- | --- | --- | --- |
+| System | Bluetooth Audio | Switch, paired headset and its state, Pair New Headset, Forget Headset | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
+| System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
+| System | Boot Logo | Slot, Spam, Spam Full Screen, or Custom when `Config/bootlogo.bmp` exists | `Config/spam.conf` (`boot_logo=`) |
+| Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
+
+The code lives in `crates/spam-settings` (the files), `crates/slot/src/spam_menu.rs` (the
+rows) and `crates/slot-achievements/src/account.rs` (the account file). slot's own menu
+code only forwards the new rows there.
+
+## Things to know
+
+- **Pairing.** Put the headset in pairing mode, choose Pair New Headset and wait about
+  15 seconds. A Found row appears: left and right step through what was found, A pairs.
+- **Boot logo.** Spam is the cropped wordmark as a plate on a black screen. Spam Full Screen
+  fills the panel with the wordmark's background. The logo is written to the boot partition
+  a moment after the picker rests, so the next power-on shows it.
+- **Power Off After.** Lid Setting follows the Lid Power Off row. The longer waits only make
+  sense with Deep Sleep on.
+- **CPU Scaling and RetroAchievements** are read when slot starts. Restart after a change.
+  The Status row says Restart to Apply until then.
+- **RetroAchievements is softcore only.** There is no hardcore switch because the achievements
+  port does not support hardcore mode.
+- A custom logo uploaded from the web page after a logo was picked in the menu needs
+  Boot Logo set to Custom.
+
+## Test on the device
+
+1. Settings, System: Bluetooth Audio, Sleep and Boot Logo are listed. Tools lists
+   RetroAchievements.
+2. Boot Logo: pick Slot, wait three seconds, power off and on. The slot logo shows. Repeat
+   with Spam and Spam Full Screen.
+3. Sleep: turn Deep Sleep off, then check `Config/power.conf` holds `suspend=off`. Turn it
+   back on and the line is gone.
+4. Bluetooth Audio: with the headset already paired, Headset shows its name. Turn the
+   switch off and sound returns to the speaker within ten seconds. Turn it on and the
+   headset reconnects.
+5. Forget Headset, then Pair New Headset with the headset in pairing mode. Pair it from the
+   Found row and play a game to hear it.
+6. RetroAchievements: Status shows Signed In with the existing account. Change Username,
+   see Restart to Apply, then set it back.
