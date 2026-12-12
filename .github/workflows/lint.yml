@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,8 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  clippy:
-    name: clippy, host, device and RG DS+
+  linux:
+    name: format, device lint and card scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy, device build
+        if: ${{ !cancelled() }}
+        run: cargo clippy --keep-going -p slot --no-default-features --features device -- -D warnings
+
+      - name: Card script tests
+        if: ${{ !cancelled() }}
+        run: |
+          set -eu
+          for t in slotlink led lid coresave launch repair; do
+            sh "card/test-$t.sh"
+          done
+
+  # The host lint compiles macOS-only test code, so it needs a macOS runner.
+  # macOS minutes are billed at ten times the Linux rate on private repos, so
+  # this job skips pull requests until the repo is public.
+  macos:
+    name: clippy, host and RG DS+
+    if: github.event_name != 'pull_request' || github.event.repository.private == false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,10 +58,6 @@ jobs:
 
       - name: task lint
         run: task lint
-
-      - name: task lint:device
-        if: ${{ !cancelled() }}
-        run: task lint:device
 
       - name: task lint:nds
         if: ${{ !cancelled() }}
