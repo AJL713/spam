@@ -4,7 +4,7 @@ name: build
 # attaches them to the run as a zip. Nothing is published or released.
 
 on:
-  pull_request:
+  push:
   workflow_dispatch:
 
 permissions:

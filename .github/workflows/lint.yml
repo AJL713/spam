@@ -1,9 +1,7 @@
 name: lint
 
 on:
-  pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -38,11 +36,8 @@ jobs:
           done
 
   # The host lint compiles macOS-only test code, so it needs a macOS runner.
-  # macOS minutes are billed at ten times the Linux rate on private repos, so
-  # this job skips pull requests until the repo is public.
   macos:
     name: clippy, host and RG DS+
-    if: github.event_name != 'pull_request' || github.event.repository.private == false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
