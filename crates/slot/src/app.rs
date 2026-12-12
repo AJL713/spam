@@ -789,6 +789,7 @@ pub struct App {
     slot_letter: Option<char>,
     shelf_named: Option<Millis>,
     shelf_clock: slot_ui::Printed,
+    achievement_sync: Option<slot_ui::SyncIndicator>,
     hud: Hud,
     screen: f32,
     blank_s: f32,
@@ -1324,6 +1325,7 @@ impl App {
             slot_letter: None,
             shelf_named: None,
             shelf_clock: slot_ui::Printed::default(),
+            achievement_sync: None,
             hud: Hud::new(),
             screen: 0.0,
             blank_s: 0.0,
@@ -4010,6 +4012,10 @@ impl App {
             percent: self.battery_percent,
             display: self.state.battery_display,
         }
+    }
+
+    pub fn set_achievement_sync(&mut self, icon: Option<slot_ui::SyncIndicator>) {
+        self.achievement_sync = icon;
     }
 
     pub fn set_shelf_clock_face(&mut self, face: TexId, w: u32) {
@@ -8572,6 +8578,9 @@ impl App {
                     if self.wifi_up() {
                         slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
                     }
+                    if let Some(icon) = self.achievement_sync {
+                        slot_ui::draw_footer_sync(self.canvas(), self.shelf_clock, icon, out);
+                    }
                     self.draw_kid_icon(out);
                 }
                 if let Some(picker) = self.core_picker_shown() {
@@ -11292,6 +11301,16 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
+        if self.seated_cart().is_some() {
+            // A game keeps a connection it already has, so RetroAchievements stay online, but
+            // never starts one: a scan while playing can stall frames.
+            return self.wifi_held
+                && self.wifi_up()
+                && !matches!(self.phase, Phase::Doze { .. })
+                && !self.link_active()
+                && !self.shutting_down()
+                && !self.state.wifi_off;
+        }
         matches!(
             self.phase,
             Phase::Shelf
