@@ -46,6 +46,11 @@ spam does not build or ship a kernel or an operating system.
   `card/System/slotlink.sh` stays the only owner of the radio. See
   [docs/bluetooth-audio.md](docs/bluetooth-audio.md).
 
+- Sleep and battery: slot runs `card/System/sleep.sh` when the lid closes. It parks
+  Bluetooth through `btaudio.sh`, suspends to RAM and powers off by clock alarm.
+  `crates/slot-power/src/cpu.rs` picks the CPU governor each frame from
+  `Session::cpu_governor`. See [docs/sleep-and-battery.md](docs/sleep-and-battery.md).
+
 Planned:
 
 - A pairing menu on the device, replacing the SSH step.

@@ -111,6 +111,16 @@ WIFI_WAIT=1 tick
 off || fail "a WiFi driver that never unloads stopped the power off"
 [ "$(head -1 "$TMP/calls.log")" = "sync " ] || fail "did not sync before a WiFi unload that hangs"
 
+setup
+conf() { AGS_SLOT_STATE="$TMP/slot.state" AGS_POWER_CONF="$TMP/power.conf" sh "$SCRIPT" minutes; }
+rm -f "$TMP/power.conf"
+echo "lid_off_min=10" > "$TMP/slot.state"
+[ "$(conf)" = 10 ] || fail "minutes did not report slot's lid setting"
+echo "off_after_min=120" > "$TMP/power.conf"
+[ "$(conf)" = 120 ] || fail "power.conf did not override the lid setting"
+echo "off_after_min=soon" > "$TMP/power.conf"
+[ "$(conf)" = 10 ] || fail "a bad off_after_min was not ignored"
+
 if sh "$SCRIPT" bogus 2>/dev/null; then
 	fail "an unknown subcommand exited 0"
 fi

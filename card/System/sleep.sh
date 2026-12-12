@@ -1,0 +1,138 @@
+#!/bin/sh
+# Deep sleep for spam. slot runs this when the lid closes (DSOS_SLEEP names it).
+#
+# slot has already saved the game and turned the screen off. This script waits a moment in
+# case the lid reopens, lets btaudio.sh disconnect the headset and power the radio down,
+# then suspends to RAM. A clock alarm wakes the device when the lid has been shut for the
+# power-off time, and lid.sh then powers it off. If the kernel will not suspend, the script
+# exits and slot's own lid timer carries on as before.
+#
+# Config/power.conf, every line optional:
+#   suspend=off         keep slot's old behaviour, awake with the screen off
+#   off_after_min=120   minutes asleep before powering off (default: slot's lid setting)
+#   lid_wake=on         let opening the lid wake the device (uses more power asleep)
+set -u
+
+SD="${SLOT_ROOT:-/mnt/sdcard}"
+SYS="${AGS_SYS:-$SD/System}"
+RUN="${AGS_RUN:-/run}"
+PSY="${AGS_PSY:-/sys/class/power_supply/axp2202-battery}"
+CONF="${AGS_POWER_CONF:-$SD/Config/power.conf}"
+TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
+POWER_STATE="${AGS_POWER_STATE:-/sys/power/state}"
+RTC="${AGS_RTC:-/sys/class/rtc/rtc0}"
+GRACE="${AGS_SLEEP_GRACE:-10}"
+TRIES="${AGS_SLEEP_TRIES:-3}"
+RETRY_S="${AGS_SLEEP_RETRY_S:-3}"
+# A suspend that returns an error after this long did sleep; the stock kernel does that.
+SLEPT_S="${AGS_SLEEP_SLEPT_S:-5}"
+ALSACTL="${AGS_ALSACTL:-alsactl}"
+SYNC="${AGS_SYNC:-sync}"
+SLEEP="${AGS_SLEEP:-sleep}"
+MIXER="$RUN/slot-sleep.asound"
+PIDFILE="$RUN/slot-sleep.pid"
+
+log() {
+	echo "$(date +%s) sleep: $*" >> "$TRACE" 2>/dev/null
+}
+
+conf() {
+	sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -1
+}
+
+lid_shut() {
+	[ "$(cat "$PSY/hallkey" 2>/dev/null)" = 0 ]
+}
+
+clock() {
+	cat "$RTC/since_epoch" 2>/dev/null || date +%s
+}
+
+set_alarm() {
+	[ -w "$RTC/wakealarm" ] || return 1
+	echo 0 > "$RTC/wakealarm" 2>/dev/null
+	echo "$1" > "$RTC/wakealarm" 2>/dev/null
+}
+
+before() {
+	sh "$SYS/btaudio.sh" sleep > /dev/null 2>&1
+	$ALSACTL --file "$MIXER" store > /dev/null 2>&1
+	echo 0 > "$PSY/work_led" 2>/dev/null
+	echo 0 > "$PSY/lowpwr_led" 2>/dev/null
+	$SYNC
+}
+
+after() {
+	[ -w "$RTC/wakealarm" ] && echo 0 > "$RTC/wakealarm" 2>/dev/null
+	# BaseOS sets 16 at boot; put it back in case lid_wake changed it.
+	[ -w "$PSY/os_sleep" ] && printf 16 > "$PSY/os_sleep" 2>/dev/null
+	[ -f "$MIXER" ] && $ALSACTL --file "$MIXER" restore > /dev/null 2>&1
+	sh "$SYS/led.sh" once > /dev/null 2>&1
+	sh "$SYS/btaudio.sh" wake > /dev/null 2>&1 &
+}
+
+# 0: woke with the lid open. 1: the kernel would not suspend. 2: time to power off.
+slumber() {
+	tries=0
+	while :; do
+		if [ "$(clock)" -ge "$1" ]; then
+			return 2
+		fi
+		set_alarm "$1" || log "no clock alarm, sleeping until POWER is pressed"
+		if [ -w "$PSY/os_sleep" ]; then
+			# 16 is the stock deep standby: POWER wakes, the lid does not.
+			if [ "$(conf lid_wake)" = on ]; then
+				printf 0 > "$PSY/os_sleep"
+			else
+				printf 16 > "$PSY/os_sleep"
+			fi
+		fi
+		t0="$(clock)"
+		echo mem > "$POWER_STATE" 2>/dev/null
+		rc=$?
+		slept=$(($(clock) - t0))
+		if [ "$rc" -ne 0 ] && [ "$slept" -le "$SLEPT_S" ]; then
+			tries=$((tries + 1))
+			[ "$tries" -lt "$TRIES" ] || return 1
+			$SLEEP "$RETRY_S"
+			continue
+		fi
+		tries=0
+		lid_shut || return 0
+		# A press in a pocket or the alarm woke it with the lid shut: go back to sleep.
+		$SLEEP 1
+	done
+}
+
+main() {
+	[ "$(conf suspend)" = off ] && return 0
+	[ -f "$RUN/slotlink.session" ] && return 0
+	grep -qw mem "$POWER_STATE" 2>/dev/null || return 0
+
+	old="$(cat "$PIDFILE" 2>/dev/null)"
+	[ -n "$old" ] && [ "$old" != "$$" ] && kill -0 "$old" 2>/dev/null && return 0
+	echo "$$" > "$PIDFILE"
+
+	waited=0
+	while [ "$waited" -lt "$GRACE" ]; do
+		lid_shut || return 0
+		$SLEEP 1
+		waited=$((waited + 1))
+	done
+	lid_shut || return 0
+
+	minutes="$(sh "$SYS/lid.sh" minutes)"
+	deadline=$(($(clock) + minutes * 60))
+	before
+	slumber "$deadline"
+	result=$?
+	after
+	case "$result" in
+	1) log "the kernel would not suspend, leaving the lid timer to slot" ;;
+	2) sh "$SYS/lid.sh" off "$((minutes * 60))" ;;
+	esac
+	return 0
+}
+
+main
+rm -f "$PIDFILE"

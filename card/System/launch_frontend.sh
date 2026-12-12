@@ -12,6 +12,7 @@ SYNC="${AGS_SYNC:-sync}"
 LOADER="${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}"
 export SLOT_ROOT="$SD"
 export SLOT_RUN="$RUN"
+export DSOS_SLEEP="$SYS/sleep.sh"
 
 mkdir -p "$LOGS" 2>/dev/null
 for f in slot.log slot.log.1 slot-session.log slot-session.log.1 slot-card.log ags-shutdown-trace.log input-trace.log; do
@@ -90,6 +91,9 @@ if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
 	sh "$SYS/lid.sh" loop > /dev/null 2>&1 &
 	echo $! > "$RUN/slot-lid.pid"
 fi
+
+# A restart of slot while the device was going to sleep must not leave Bluetooth parked.
+rm -f "$RUN/slotbt.asleep"
 
 pid="$(cat "$RUN/slot-btaudio.pid" 2>/dev/null)"
 if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then

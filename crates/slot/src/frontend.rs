@@ -1400,6 +1400,10 @@ impl Frontend {
         true
     }
 
+    pub fn cpu_governor(&self) -> slot_power::CpuGovernor {
+        self.session.cpu_governor()
+    }
+
     pub fn drive_emulator(&mut self) {
         self.session.set_driven(true);
     }

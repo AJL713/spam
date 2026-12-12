@@ -14,6 +14,8 @@ Early development, based on slot v1.16.0. Nothing has been released.
   [crates/slot-achievements/README.md](crates/slot-achievements/README.md) for setup.
 - **Bluetooth audio:** built in, under test on a device. Pairing is done over SSH for
   now. See [docs/bluetooth-audio.md](docs/bluetooth-audio.md).
+- **Deep sleep and CPU scaling:** built in, under test on a device. Closing the lid
+  suspends, and POWER wakes. See [docs/sleep-and-battery.md](docs/sleep-and-battery.md).
 
 ## Goals
 

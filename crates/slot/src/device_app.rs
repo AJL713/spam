@@ -84,6 +84,7 @@ pub fn run() {
         _ => slot::audio::opened_sink(),
     };
     slot::boot_time::mark("audio");
+    let mut cpu = slot_power::CpuGovernors::for_card(&root);
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);
     slot::boot_time::mark("frontend");
     let target = slot::baseos::var("BASEOS_TARGET").unwrap_or_default();
@@ -140,6 +141,7 @@ pub fn run() {
         let began = Instant::now();
         input.steer_with_stick(frontend.app().left_stick_dpad());
         frontend.advance(&mut input);
+        cpu.set(frontend.cpu_governor());
         frontend.set_ds_touch(input.touch());
         if frontend.restarting() {
             frontend.restart();

@@ -31,7 +31,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -eu
-          for t in slotlink btaudio led lid coresave launch repair; do
+          for t in slotlink btaudio led lid sleep coresave launch repair; do
             sh "card/test-$t.sh"
           done
 

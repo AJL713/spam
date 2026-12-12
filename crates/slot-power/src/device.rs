@@ -529,7 +529,8 @@ impl Platform for DevicePlatform {
                 return;
             }
         }
-        match Command::new(command).spawn() {
+        // The card is mounted noexec, so the script is handed to the shell, not run directly.
+        match Command::new("/bin/sh").arg(command).spawn() {
             Ok(child) => self.sleeping = Some(child),
             Err(e) => eprintln!("slot: sleep {}: {e}", command.display()),
         }

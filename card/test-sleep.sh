@@ -1,0 +1,117 @@
+#!/bin/sh
+set -eu
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="$HERE/System/sleep.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+FAILS=0
+
+fail() {
+	echo "FAIL: $*"
+	FAILS=$((FAILS + 1))
+}
+
+# The fake clock is a file of seconds. The fake `sleep` moves it on, and so does each
+# suspend, by the amount in $TMP/nap (how long the fake kernel stays asleep).
+setup() {
+	rm -rf "$TMP"/*
+	mkdir -p "$TMP/psy" "$TMP/rtc" "$TMP/run" "$TMP/sys" "$TMP/bin"
+	echo 1000 > "$TMP/rtc/since_epoch"
+	: > "$TMP/rtc/wakealarm"
+	echo 0 > "$TMP/psy/hallkey"
+	echo 16 > "$TMP/psy/os_sleep"
+	echo "freeze mem" > "$TMP/state"
+	: > "$TMP/calls.log"
+	cat > "$TMP/bin/sleep" <<-END
+		#!/bin/sh
+		echo \$((\$(cat "$TMP/rtc/since_epoch") + \$1)) > "$TMP/rtc/since_epoch"
+	END
+	printf '#!/bin/sh\necho "sync" >> "%s"\n' "$TMP/calls.log" > "$TMP/bin/sync"
+	cat > "$TMP/bin/alsactl" <<-END
+		#!/bin/sh
+		echo "alsactl \$*" >> "$TMP/calls.log"
+		[ "\$3" = store ] && : > "\$2"
+		exit 0
+	END
+	for script in btaudio led; do
+		printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$script" "$TMP/calls.log" > "$TMP/sys/$script.sh"
+	done
+	cat > "$TMP/sys/lid.sh" <<-END
+		#!/bin/sh
+		case "\$1" in
+		minutes) cat "$TMP/minutes" 2>/dev/null || echo 3 ;;
+		*) echo "lid \$*" >> "$TMP/calls.log" ;;
+		esac
+	END
+	chmod 755 "$TMP/bin"/*
+}
+
+run() {
+	AGS_SYS="$TMP/sys" AGS_RUN="$TMP/run" AGS_PSY="$TMP/psy" AGS_POWER_CONF="$TMP/power.conf" \
+		AGS_TRACE="$TMP/trace.log" AGS_POWER_STATE="$TMP/state" AGS_RTC="$TMP/rtc" \
+		AGS_ALSACTL="$TMP/bin/alsactl" AGS_SYNC="$TMP/bin/sync" AGS_SLEEP="$TMP/bin/sleep" \
+		sh "$SCRIPT"
+	# btaudio wake runs in the background.
+	n=0
+	while [ "$n" -lt 20 ] && grep -q 'btaudio sleep' "$TMP/calls.log" \
+		&& ! grep -q 'btaudio wake' "$TMP/calls.log"; do
+		sleep 0.1
+		n=$((n + 1))
+	done
+}
+
+# A real file cannot stand in for /sys/power/state, so suspends are seen as the word
+# "mem" left in the fake state file.
+suspended() {
+	[ "$(cat "$TMP/state")" = mem ]
+}
+
+setup
+echo 1 > "$TMP/psy/hallkey"
+run
+suspended && fail "suspended with the lid open"
+grep -q btaudio "$TMP/calls.log" && fail "touched Bluetooth with the lid open"
+
+setup
+echo "suspend=off" > "$TMP/power.conf"
+run
+suspended && fail "suspended although power.conf turns it off"
+
+setup
+: > "$TMP/run/slotlink.session"
+run
+suspended && fail "suspended during a link session"
+
+setup
+echo "freeze" > "$TMP/state"
+run
+grep -q btaudio "$TMP/calls.log" && fail "prepared for a suspend the kernel does not offer"
+
+# The lid stays shut, so the script sleeps again until the alarm time, then powers off.
+setup
+run
+suspended || fail "did not suspend with the lid shut"
+[ "$(cat "$TMP/psy/os_sleep")" = 16 ] || fail "did not ask for deep standby"
+grep -q 'btaudio sleep' "$TMP/calls.log" || fail "did not put Bluetooth to sleep first"
+grep -q 'alsactl .* store' "$TMP/calls.log" || fail "did not save the mixer"
+grep -q 'alsactl .* restore' "$TMP/calls.log" || fail "did not restore the mixer"
+grep -q 'btaudio wake' "$TMP/calls.log" || fail "did not wake Bluetooth"
+grep -q 'led once' "$TMP/calls.log" || fail "did not put the light back"
+grep -qx 'lid off 180' "$TMP/calls.log" || fail "did not power off at the lid time: $(cat "$TMP/calls.log")"
+[ "$(cat "$TMP/rtc/wakealarm")" = 0 ] || fail "left the clock alarm set"
+[ ! -e "$TMP/run/slot-sleep.pid" ] || fail "left its pid file"
+sed -n '1p' "$TMP/calls.log" | grep -q 'btaudio sleep' || fail "Bluetooth was not the first thing put to sleep"
+
+setup
+echo "lid_wake=on" > "$TMP/power.conf"
+echo 1 > "$TMP/minutes"
+run
+grep -qx 'lid off 60' "$TMP/calls.log" || fail "did not use the minutes lid.sh gave"
+[ "$(cat "$TMP/psy/os_sleep")" = 16 ] || fail "did not restore deep standby after lid_wake"
+
+if [ "$FAILS" -gt 0 ]; then
+	echo "$FAILS failed"
+	exit 1
+fi
+echo "sleep ok"

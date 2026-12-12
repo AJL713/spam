@@ -123,6 +123,26 @@ bt stop || fail "stop exited $?"
 [ ! -e "$TMP/run/slotbt.audio" ] || fail "stop left the route"
 [ ! -e "$TMP/run/slotbt.hold" ] || fail "stop left the radio held"
 
+reset yes yes yes
+bt once
+: > "$TMP/slotlink.log"
+bt sleep || fail "sleep exited $?"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "sleep left the route"
+[ ! -e "$TMP/run/slotbt.hold" ] || fail "sleep left the radio held"
+grep -q "disconnect $MAC" "$TMP/bluetoothctl.log" || fail "sleep did not disconnect the headset"
+grep -q 'stop bluetooth' "$TMP/systemctl.log" || fail "sleep did not stop BlueZ"
+grep -qx 'bt down' "$TMP/slotlink.log" || fail "sleep did not hand the radio back to slotlink"
+: > "$TMP/slotlink.log"
+bt once || fail "once while asleep exited $?"
+[ ! -s "$TMP/slotlink.log" ] || fail "the loop woke the radio while asleep"
+bt wake || fail "wake exited $?"
+grep -qx 'bt up' "$TMP/slotlink.log" || fail "wake did not bring the radio back"
+[ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "wake did not route the headset again"
+
+reset no no no
+bt sleep || fail "sleep with nothing paired exited $?"
+[ ! -e "$TMP/slotlink.log" ] || fail "sleep touched a radio that btaudio never held"
+
 bt sideways 2>/dev/null && rc=0 || rc=$?
 [ "$rc" = 2 ] || fail "bad verb exited $rc, want 2"
 

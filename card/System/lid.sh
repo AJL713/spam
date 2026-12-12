@@ -4,6 +4,7 @@ set -u
 SD="${SLOT_ROOT:-/mnt/sdcard}"
 PSY="${AGS_PSY:-/sys/class/power_supply/axp2202-battery}"
 SLOT_STATE="${AGS_SLOT_STATE:-$SD/Config/slot.state}"
+POWER_CONF="${AGS_POWER_CONF:-$SD/Config/power.conf}"
 TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
 CLOSED="${AGS_LID_CLOSED:-/run/slot-lid.closed}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
@@ -20,7 +21,15 @@ now() {
 	echo "${up%%.*}"
 }
 
+# power.conf can ask for longer than slot's menu offers, because deep sleep costs little.
 minutes() {
+	m="$(sed -n 's/^off_after_min=//p' "$POWER_CONF" 2>/dev/null | tail -1)"
+	case "$m" in
+	'' | *[!0-9]* | 0) ;;
+	*)
+		[ "$m" -le 1440 ] && echo "$m" && return
+		;;
+	esac
 	m="$(sed -n 's/^lid_off_min=//p' "$SLOT_STATE" 2>/dev/null | tail -1)"
 	case "$m" in
 	1 | 3 | 5 | 10 | 15 | 30) echo "$m" ;;
@@ -65,6 +74,12 @@ case "${1:-loop}" in
 once)
 	check || true
 	;;
+minutes)
+	minutes
+	;;
+off)
+	power_off "${2:-0}"
+	;;
 loop)
 	while :; do
 		check && exit 0
@@ -72,7 +87,7 @@ loop)
 	done
 	;;
 *)
-	echo "usage: lid.sh [once|loop]" >&2
+	echo "usage: lid.sh [once|loop|minutes|off SECONDS]" >&2
 	exit 2
 	;;
 esac

@@ -22,6 +22,8 @@ SCAN_S="${AGS_BT_SCAN_S:-15}"
 CONNECT_S="${AGS_BT_CONNECT_S:-8}"
 ROUTE="$RUN/slotbt.audio"
 HOLD="$RUN/slotbt.hold"
+# While this file exists the device is going to sleep or asleep, and the loop stays out.
+ASLEEP="$RUN/slotbt.asleep"
 
 is_mac() {
 	case "$1" in
@@ -61,6 +63,7 @@ playable() {
 }
 
 route_to() {
+	[ -e "$ASLEEP" ] && return 1
 	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && return 0
 	echo "$1" > "$ROUTE.tmp" && mv -f "$ROUTE.tmp" "$ROUTE"
 }
@@ -70,6 +73,7 @@ unroute() {
 }
 
 once() {
+	[ -e "$ASLEEP" ] && return 0
 	macs="$(paired)"
 	if [ -z "$macs" ]; then
 		unroute
@@ -126,8 +130,31 @@ stop() {
 	return 0
 }
 
+# Before deep sleep: stop playing, let the headset go, and power the radio down. The
+# headset is told to disconnect so it does not sit waiting on a link that has gone quiet.
+nap() {
+	: > "$ASLEEP"
+	[ -e "$HOLD" ] || return 0
+	unroute
+	sleep "${AGS_BT_SETTLE_S:-1}"
+	for mac in $(paired); do
+		connected "$mac" && $BTCTL --timeout 5 disconnect "$mac" >/dev/null 2>&1
+	done
+	stop
+	sh "$SLOTLINK" bt down
+	return 0
+}
+
+# After deep sleep: the next pass attaches the radio again and reconnects the headset.
+wake() {
+	rm -f "$ASLEEP"
+	once
+}
+
 case "${1:-}" in
 once) once ;;
+sleep) nap ;;
+wake) wake ;;
 loop)
 	while :; do
 		once
@@ -140,7 +167,7 @@ forget) forget "${2:-}" ;;
 status) cat "$ROUTE" 2>/dev/null || echo "no headset connected" ;;
 stop) stop ;;
 *)
-	echo "usage: btaudio.sh once|loop|scan|pair ADDRESS|forget ADDRESS|status|stop" >&2
+	echo "usage: btaudio.sh once|loop|scan|pair ADDRESS|forget ADDRESS|status|stop|sleep|wake" >&2
 	exit 2
 	;;
 esac
