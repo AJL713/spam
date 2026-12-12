@@ -294,7 +294,32 @@ wifi_off() {
 	return 0
 }
 
+BT_LOCK="$RUN/slotbt.lock"
+BT_HOLD="$RUN/slotbt.hold"
+
+# Two callers bring the radio up: slot for link invites and btaudio.sh for a headset. A
+# second attach on the same UART leaves the controller unusable, so only one runs at a time.
+bt_lock() {
+	n=0
+	while ! mkdir "$BT_LOCK" 2>/dev/null; do
+		owner="$(cat "$BT_LOCK/pid" 2>/dev/null)"
+		if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+			/bin/rm -rf "$BT_LOCK"
+			continue
+		fi
+		n=$((n + 1))
+		[ "$n" -lt 40 ] || return 1
+		sleep 0.25 2>/dev/null || sleep 1
+	done
+	echo "$$" > "$BT_LOCK/pid"
+}
+
+bt_unlock() {
+	/bin/rm -rf "$BT_LOCK"
+}
+
 bt_up() {
+	bt_lock || return 1
 	$RFKILL unblock bluetooth 2>/dev/null || true
 	if ! { [ -f "$BT_PID" ] && kill -0 "$(cat "$BT_PID")" 2>/dev/null; }; then
 		$RTK_HCIATTACH -n -s 115200 ttyS1 rtk_h5 >/dev/null 2>&1 &
@@ -305,17 +330,27 @@ bt_up() {
 		sleep 0.25 2>/dev/null || sleep 1
 		n=$((n + 1))
 	done
-	[ -e "$BT_SYS/hci0" ] || return 1
+	if [ ! -e "$BT_SYS/hci0" ]; then
+		bt_unlock
+		return 1
+	fi
 	$HCICONFIG hci0 up >/dev/null 2>&1
+	rc=$?
+	bt_unlock
+	return "$rc"
 }
 
 bt_down() {
+	# A paired headset keeps the radio: powering it down would cut the audio link.
+	[ -e "$BT_HOLD" ] && return 0
+	bt_lock || return 0
 	$HCICONFIG hci0 down >/dev/null 2>&1 || true
 	if [ -f "$BT_PID" ]; then
 		kill "$(cat "$BT_PID")" 2>/dev/null || true
 		/bin/rm -f "$BT_PID"
 	fi
 	$RFKILL block bluetooth 2>/dev/null || true
+	bt_unlock
 	return 0
 }
 

@@ -224,6 +224,22 @@ run absent bt down && rc=0 || rc=$?
 [ "$rc" = 0 ] || fail "bt down exited $rc"
 grep -q 'hci0 down' "$TMP/hciconfig.log" || fail "bt down did not lower hci0"
 grep -q 'block bluetooth' "$TMP/rfkill.log" || fail "bt down did not block bluetooth"
+[ ! -e "$TMP/run/slotbt.lock" ] || fail "bt down left its lock behind"
+
+reset yes
+: > "$TMP/run/slotbt.hold"
+run absent bt down && rc=0 || rc=$?
+[ "$rc" = 0 ] || fail "held bt down exited $rc"
+[ ! -e "$TMP/hciconfig.log" ] || fail "bt down lowered hci0 under a paired headset"
+[ ! -e "$TMP/rfkill.log" ] || fail "bt down blocked bluetooth under a paired headset"
+
+reset yes
+mkdir "$TMP/run/slotbt.lock"
+echo 999999 > "$TMP/run/slotbt.lock/pid"
+run absent bt up && rc=0 || rc=$?
+[ "$rc" = 0 ] || fail "bt up behind a dead owner's lock exited $rc"
+grep -q 'ttyS1 rtk_h5' "$TMP/hciattach.log" || fail "bt up did not attach after clearing a dead lock"
+[ ! -e "$TMP/run/slotbt.lock" ] || fail "bt up left its lock behind"
 
 reset yes
 run absent link sideways 2>/dev/null && rc=0 || rc=$?

@@ -1,0 +1,133 @@
+#!/bin/sh
+set -eu
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT="$HERE/System/btaudio.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+FAILS=0
+MAC="AA:BB:CC:DD:EE:FF"
+
+fail() {
+	echo "FAIL: $*"
+	FAILS=$((FAILS + 1))
+}
+
+# Each fake logs its arguments, then runs the lines it was given.
+make_fake() {
+	name="$1"
+	shift
+	{
+		echo '#!/bin/sh'
+		echo "printf '%s\\n' \"\$*\" >> \"$TMP/$name.log\""
+		for line in "$@"; do echo "$line"; done
+		echo 'exit 0'
+	} > "$TMP/bin/$name"
+	chmod 755 "$TMP/bin/$name"
+}
+
+# reset PAIRED CONNECTED PLAYABLE, each yes or no.
+reset() {
+	rm -rf "$TMP/run" "$TMP/store" "$TMP/bin" "$TMP"/*.log
+	mkdir -p "$TMP/run" "$TMP/store/00:11:22:33:44:55" "$TMP/bin"
+	if [ "$1" = yes ]; then
+		mkdir -p "$TMP/store/00:11:22:33:44:55/$MAC"
+		: > "$TMP/store/00:11:22:33:44:55/$MAC/info"
+	fi
+	mkdir -p "$TMP/store/00:11:22:33:44:55/cache"
+	: > "$TMP/store/00:11:22:33:44:55/settings"
+	if [ "$2" = yes ]; then
+		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: yes";; esac'
+	else
+		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: no";; esac'
+	fi
+	if [ "$3" = yes ]; then
+		make_fake bluealsa-aplay "echo 'bluealsa:DEV=$MAC,PROFILE=a2dp,SRV=org.bluealsa'"
+	else
+		make_fake bluealsa-aplay
+	fi
+	make_fake slotlink
+	make_fake bluealsa
+	make_fake systemctl
+	make_fake pidof 'exit 1'
+	make_fake killall
+}
+
+bt() {
+	AGS_RUN="$TMP/run" AGS_BT_STORE="$TMP/store" AGS_SLOTLINK="$TMP/bin/slotlink" \
+		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
+		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
+		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 \
+		sh "$SCRIPT" "$@"
+}
+
+reset no no no
+: > "$TMP/run/slotbt.audio"
+: > "$TMP/run/slotbt.hold"
+bt once || fail "once with nothing paired exited $?"
+[ ! -e "$TMP/slotlink.log" ] || fail "nothing paired, but the radio was asked for"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "nothing paired, but a route was left"
+[ ! -e "$TMP/run/slotbt.hold" ] || fail "nothing paired, but the radio stayed held"
+
+reset yes yes yes
+bt once || fail "once with a connected headset exited $?"
+grep -qx 'bt up' "$TMP/slotlink.log" || fail "did not ask slotlink for the radio"
+grep -q 'start bluetooth' "$TMP/systemctl.log" || fail "did not start BlueZ"
+grep -q -- '-p a2dp-source' "$TMP/bluealsa.log" || fail "did not start BlueALSA as an A2DP source"
+[ -e "$TMP/run/slotbt.hold" ] || fail "a paired headset did not hold the radio"
+[ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "connected headset was not routed"
+grep -q connect "$TMP/bluetoothctl.log" && fail "reconnected a headset that was already connected"
+
+reset yes no no
+echo "$MAC" > "$TMP/run/slotbt.audio"
+bt once || fail "once with a headset out of reach exited $?"
+grep -q "connect $MAC" "$TMP/bluetoothctl.log" || fail "did not try to reconnect the paired headset"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "a headset out of reach kept its route"
+[ -e "$TMP/run/slotbt.hold" ] || fail "a paired headset out of reach released the radio"
+
+reset yes yes no
+bt once || fail "once before BlueALSA has a stream exited $?"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "routed to a headset BlueALSA cannot play to"
+
+reset yes yes yes
+make_fake pidof 'exit 0'
+bt once || fail "once with BlueALSA running exited $?"
+[ ! -e "$TMP/bluealsa.log" ] || fail "started a second BlueALSA"
+
+reset yes yes yes
+make_fake slotlink 'exit 1'
+echo "$MAC" > "$TMP/run/slotbt.audio"
+bt once && fail "once succeeded although the radio did not start"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "a dead radio kept its route"
+
+reset no no no
+bt pair "rm -rf /" 2>/dev/null && rc=0 || rc=$?
+[ "$rc" = 2 ] || fail "pair took a bad address, exit $rc"
+[ ! -e "$TMP/bluetoothctl.log" ] || fail "a bad address reached bluetoothctl"
+
+reset yes yes yes
+bt pair "$MAC" >/dev/null || fail "pair exited $?"
+grep -q "pair $MAC" "$TMP/bluetoothctl.log" || fail "pair did not pair"
+grep -q "trust $MAC" "$TMP/bluetoothctl.log" || fail "pair did not trust the headset"
+[ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "a freshly paired headset was not routed"
+
+reset yes yes yes
+echo "$MAC" > "$TMP/run/slotbt.audio"
+bt forget "$MAC" >/dev/null || fail "forget exited $?"
+grep -q "remove $MAC" "$TMP/bluetoothctl.log" || fail "forget did not remove the headset"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "a forgotten headset kept its route"
+
+reset yes yes yes
+bt once
+bt stop || fail "stop exited $?"
+[ ! -e "$TMP/run/slotbt.audio" ] || fail "stop left the route"
+[ ! -e "$TMP/run/slotbt.hold" ] || fail "stop left the radio held"
+
+bt sideways 2>/dev/null && rc=0 || rc=$?
+[ "$rc" = 2 ] || fail "bad verb exited $rc, want 2"
+
+if [ "$FAILS" -gt 0 ]; then
+	echo "$FAILS failed"
+	exit 1
+fi
+echo "btaudio ok"

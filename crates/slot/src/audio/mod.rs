@@ -1,4 +1,5 @@
 mod alsa;
+pub mod bt;
 #[cfg(feature = "host")]
 mod host;
 mod jack;

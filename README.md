@@ -12,7 +12,8 @@ Early development, based on slot v1.16.0. Nothing has been released.
 
 - **RetroAchievements:** ported, under test on a device. See
   [crates/slot-achievements/README.md](crates/slot-achievements/README.md) for setup.
-- **Bluetooth audio:** proven by hand on an RG SP, not yet built in.
+- **Bluetooth audio:** built in, under test on a device. Pairing is done over SSH for
+  now. See [docs/bluetooth-audio.md](docs/bluetooth-audio.md).
 
 ## Goals
 

@@ -41,12 +41,14 @@ spam does not build or ship a kernel or an operating system.
   `RetroCore::achievement_memory`. Its own notes are in
   `crates/slot-achievements/README.md`.
 
+- Bluetooth audio: `card/System/btaudio.sh` keeps a paired headset connected through
+  BaseOS's BlueZ and BlueALSA, and `crates/slot/src/audio/bt.rs` moves the sound to it.
+  `card/System/slotlink.sh` stays the only owner of the radio. See
+  [docs/bluetooth-audio.md](docs/bluetooth-audio.md).
+
 Planned:
 
-- `slot-bluetooth`: pairing and Bluetooth audio output. BaseOS already ships
-  BlueZ and BlueALSA. slot already uses the radio for link-play invites
-  (`crates/slot/src/ble.rs`, `card/System/slotlink.sh`), so one owner must
-  arbitrate the radio between link play and audio.
+- A pairing menu on the device, replacing the SSH step.
 
 ## Design rules
 

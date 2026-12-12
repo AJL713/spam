@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use libloading::Library;
 
+use super::bt::{self, Route};
 use super::jack::{follows_jack, Jack, RouteWatch};
 use super::pacer::Pacer;
 use super::ring::Ring;
@@ -83,9 +84,18 @@ impl Alsa {
         }
     }
 
-    fn open_pcm(&self, rate: u32, usb: Option<u32>) -> Result<*mut c_void, AudioError> {
+    fn open_pcm(
+        &self,
+        rate: u32,
+        usb: Option<u32>,
+        headset: Option<&str>,
+    ) -> Result<*mut c_void, AudioError> {
         let mut last = AudioError::NoDevice;
-        for name in devices(usb, &DEVICES) {
+        let names = match headset {
+            Some(address) => vec![bt::device(address)],
+            None => devices(usb, &DEVICES),
+        };
+        for name in names {
             let Ok(cname) = CString::new(name.as_str()) else {
                 continue;
             };
@@ -210,6 +220,8 @@ struct Playback {
     failing: bool,
     follow_jack: bool,
     usb: Option<u32>,
+    bt: Route,
+    bt_route: std::path::PathBuf,
 }
 
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
@@ -222,6 +234,8 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         failing: false,
         follow_jack: follows_jack(std::env::var("IS_DSOS").ok().as_deref()),
         usb: present_usb_card(),
+        bt: Route::default(),
+        bt_route: bt::route_file(),
     })
 }
 
@@ -253,20 +267,34 @@ impl Playback {
                     self.release();
                     self.failing = false;
                 }
+                if self.bt.see(bt::connected_headset(&self.bt_route)) {
+                    match self.bt.headset() {
+                        Some(address) => {
+                            eprintln!("slot: audio moved to Bluetooth headset {address}")
+                        }
+                        None => eprintln!("slot: audio moved off Bluetooth"),
+                    }
+                    self.release();
+                    self.failing = false;
+                }
             }
             match (self.pcm, hold) {
                 (Some(_), false) if !jack.plugged() => {
                     self.release();
                     eprintln!("slot: audio released after silence");
                 }
-                (None, true) => match self.alsa.open_pcm(self.rate, self.usb) {
+                (None, true) => match self.alsa.open_pcm(self.rate, self.usb, self.bt.headset()) {
                     Ok(pcm) => {
                         eprintln!("slot: audio reopened at {:.1} ms", crate::boot_time::ms());
                         self.pcm = Some(pcm);
                         self.failing = false;
+                        self.bt.opened();
                     }
                     Err(e) => {
-                        if !self.failing {
+                        if self.bt.failed() {
+                            eprintln!("slot: audio: {e}, Bluetooth headset left alone");
+                            self.failing = false;
+                        } else if !self.failing {
                             eprintln!("slot: audio: {e}, retrying");
                             self.failing = true;
                         }
@@ -278,9 +306,10 @@ impl Playback {
                 Some(pcm) => {
                     pace.reset();
                     if !self.write(pcm, &buf, ring) {
-                        if self.usb.is_none() {
+                        if self.usb.is_none() && self.bt.headset().is_none() {
                             return;
                         }
+                        self.bt.failed();
                         self.release();
                     }
                 }
