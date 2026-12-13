@@ -26,13 +26,33 @@ make_fake() {
 	chmod 755 "$TMP/bin/$name"
 }
 
-# reset PAIRED CONNECTED PLAYABLE, each yes or no.
+# What dbus-send prints for a headset whose transport takes absolute volume.
+TRANSPORT='      dict entry(
+         object path "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF/sep1/fd0"
+         array [
+            dict entry(
+               string "org.bluez.MediaTransport1"
+               array [
+                  dict entry(
+                     string "Device"
+                     variant                         object path "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF"
+                  )
+                  dict entry(
+                     string "Volume"
+                     variant                         uint16 64
+                  )'
+
+# reset PAIRED CONNECTED PLAYABLE, each yes or no. PAIRED can also be "failed": the folder
+# BlueZ leaves behind when pairing was refused.
 reset() {
 	rm -rf "$TMP/run" "$TMP/store" "$TMP/bin" "$TMP"/*.log
 	mkdir -p "$TMP/run" "$TMP/store/00:11:22:33:44:55" "$TMP/bin"
 	if [ "$1" = yes ]; then
 		mkdir -p "$TMP/store/00:11:22:33:44:55/$MAC"
-		: > "$TMP/store/00:11:22:33:44:55/$MAC/info"
+		printf '[General]\nName=Buds\n\n[LinkKey]\nKey=00\n' > "$TMP/store/00:11:22:33:44:55/$MAC/info"
+	elif [ "$1" = failed ]; then
+		mkdir -p "$TMP/store/00:11:22:33:44:55/$MAC"
+		printf '[General]\nName=Buds\n' > "$TMP/store/00:11:22:33:44:55/$MAC/info"
 	fi
 	mkdir -p "$TMP/store/00:11:22:33:44:55/cache"
 	: > "$TMP/store/00:11:22:33:44:55/settings"
@@ -51,6 +71,7 @@ reset() {
 	make_fake systemctl
 	make_fake pidof 'exit 1'
 	make_fake killall
+	make_fake dbus-send
 }
 
 bt() {
@@ -58,7 +79,7 @@ bt() {
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
 		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 \
-		AGS_SPAM_CONF="$TMP/spam.conf" \
+		AGS_SPAM_CONF="$TMP/spam.conf" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
 		sh "$SCRIPT" "$@"
 }
 
@@ -111,6 +132,53 @@ bt pair "$MAC" >/dev/null || fail "pair exited $?"
 grep -q "pair $MAC" "$TMP/bluetoothctl.log" || fail "pair did not pair"
 grep -q "trust $MAC" "$TMP/bluetoothctl.log" || fail "pair did not trust the headset"
 [ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "a freshly paired headset was not routed"
+
+# A refused pairing leaves a device folder with no link key. It is not paired: nothing
+# reconnects to it, and the failed attempt is removed.
+reset failed no no
+bt once || fail "once after a failed pairing exited $?"
+[ ! -e "$TMP/bluetoothctl.log" ] || fail "tried to reconnect a headset that never paired"
+[ ! -e "$TMP/run/slotbt.hold" ] || fail "a headset that never paired held the radio"
+bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded without a saved link key"
+grep -q "remove $MAC" "$TMP/bluetoothctl.log" || fail "a failed pairing was not removed"
+grep -q "trust $MAC" "$TMP/bluetoothctl.log" && fail "trusted a headset that did not pair"
+[ ! -e "$TMP/run/slotbt.busy" ] || fail "a failed pairing left the busy flag"
+bt status | grep -q paired && fail "status lists a headset that never paired"
+
+# The loop stays out while another copy scans or pairs, and a stale flag does not park it.
+reset yes no no
+sleep 30 &
+echo "$!" > "$TMP/run/slotbt.busy"
+bt once || fail "once during a pairing exited $?"
+[ ! -e "$TMP/bluetoothctl.log" ] || fail "reconnected while a pairing was in progress"
+kill "$!"
+wait "$!" 2>/dev/null || true
+bt once || fail "once after a pairing died exited $?"
+grep -q "connect $MAC" "$TMP/bluetoothctl.log" || fail "a stale busy flag parked the loop"
+
+# Volume: BlueALSA is asked to leave volume to the headset, and the volume file says
+# whether this headset takes it.
+reset yes yes yes
+bt once
+grep -q -- '--a2dp-volume' "$TMP/bluealsa.log" || fail "BlueALSA was not asked for headset volume"
+[ ! -e "$TMP/run/slotbt.volume" ] || fail "a headset without absolute volume was given the volume"
+make_fake dbus-send "cat <<'END'" "$TRANSPORT" "END"
+bt once
+[ "$(cat "$TMP/run/slotbt.volume" 2>/dev/null)" = headset ] || fail "a headset with absolute volume was not given the volume"
+bt status | grep -q "volume by headset" || fail "status does not say who has the volume"
+echo "bluetooth_volume=software" > "$TMP/spam.conf"
+bt once
+[ ! -e "$TMP/run/slotbt.volume" ] || fail "bluetooth_volume=software was ignored"
+rm -f "$TMP/spam.conf"
+bt once
+bt stop
+[ ! -e "$TMP/run/slotbt.volume" ] || fail "stop left the volume file"
+
+# Another headset's transport does not count.
+reset yes yes yes
+make_fake dbus-send "cat <<'END'" "$(echo "$TRANSPORT" | sed 's/dev_AA_BB/dev_11_BB/')" "END"
+bt once
+[ ! -e "$TMP/run/slotbt.volume" ] || fail "another headset's volume was taken for this one"
 
 reset yes yes yes
 echo "$MAC" > "$TMP/run/slotbt.audio"

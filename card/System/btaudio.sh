@@ -4,7 +4,9 @@
 # slot owns the radio: slotlink.sh attaches the controller, and this script only asks it
 # to. While a headset is paired, the hold file stops slotlink.sh from powering the radio
 # down under the audio link. The route file names the connected headset, and slot's audio
-# thread plays to it while the file exists.
+# thread plays to it while the file exists. The volume file says "headset" when the headset
+# takes its volume over the air, and slot then sends the full signal and moves the headset's
+# volume with the volume buttons.
 set -u
 
 RUN="${AGS_RUN:-/run}"
@@ -14,6 +16,7 @@ BTCTL="${AGS_BLUETOOTHCTL:-bluetoothctl}"
 BLUEALSA="${AGS_BLUEALSA:-bluealsa}"
 BLUEALSA_APLAY="${AGS_BLUEALSA_APLAY:-bluealsa-aplay}"
 SYSTEMCTL="${AGS_SYSTEMCTL:-systemctl}"
+DBUS_SEND="${AGS_DBUS_SEND:-dbus-send}"
 PIDOF="${AGS_PIDOF:-pidof}"
 KILLALL="${AGS_KILLALL:-killall}"
 STORE="${AGS_BT_STORE:-/var/lib/bluetooth}"
@@ -22,6 +25,10 @@ EVERY="${AGS_BT_EVERY:-10}"
 SCAN_S="${AGS_BT_SCAN_S:-15}"
 CONNECT_S="${AGS_BT_CONNECT_S:-8}"
 ROUTE="$RUN/slotbt.audio"
+VOLUME="$RUN/slotbt.volume"
+# Holds the process id of a scan or pairing in progress. The loop stays out meanwhile, so
+# its reconnect attempts do not talk over the search.
+BUSY="$RUN/slotbt.busy"
 HOLD="$RUN/slotbt.hold"
 # While this file exists the device is going to sleep or asleep, and the loop stays out.
 ASLEEP="$RUN/slotbt.asleep"
@@ -33,10 +40,11 @@ is_mac() {
 	return 1
 }
 
-# BlueZ keeps one folder per paired device, so this needs no daemon running.
+# BlueZ keeps one folder per known device, so this needs no daemon running. A device is
+# paired only once its link key is saved: a pairing that failed leaves a folder without one.
 paired() {
 	for d in "$STORE"/*/*/; do
-		[ -f "${d}info" ] || continue
+		grep -q '^\[LinkKey\]' "${d}info" 2>/dev/null || continue
 		mac="$(basename "$d")"
 		is_mac "$mac" && echo "$mac"
 	done
@@ -47,8 +55,14 @@ services_up() {
 	sh "$SLOTLINK" bt up || return 1
 	$SYSTEMCTL start bluetooth >/dev/null 2>&1 || return 1
 	if ! $PIDOF bluealsa >/dev/null 2>&1; then
-		$BLUEALSA -p a2dp-source >/dev/null 2>&1 &
+		# --a2dp-volume hands volume to the headset instead of scaling the samples. A
+		# BlueALSA that does not know the option exits, and is started again without it.
+		$BLUEALSA -p a2dp-source --a2dp-volume >/dev/null 2>&1 &
 		sleep "${AGS_BT_SETTLE_S:-1}"
+		if ! $PIDOF bluealsa >/dev/null 2>&1; then
+			$BLUEALSA -p a2dp-source >/dev/null 2>&1 &
+			sleep "${AGS_BT_SETTLE_S:-1}"
+		fi
 	fi
 	$BTCTL power on >/dev/null 2>&1 || true
 	return 0
@@ -63,14 +77,46 @@ playable() {
 	$BLUEALSA_APLAY -L 2>/dev/null | grep -q "DEV=$1,PROFILE=a2dp"
 }
 
+# BlueZ gives a headset's audio transport a Volume property only when the headset accepts
+# absolute volume (AVRCP 1.4 or later). Without it the headset would ignore the buttons.
+takes_volume() {
+	[ "$(sed -n 's/^bluetooth_volume=//p' "$CONF" 2>/dev/null | tail -1)" = software ] && return 1
+	dev="dev_$(echo "$1" | tr : _)"
+	$DBUS_SEND --system --print-reply --dest=org.bluez / \
+		org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null |
+		awk -v dev="$dev" '
+			$1 == "object" && $2 == "path" { path = $3 }
+			$1 == "string" && $2 == "\"Volume\"" && index(path, dev "/") { found = 1 }
+			END { exit !found }'
+}
+
 route_to() {
 	[ -e "$ASLEEP" ] && return 1
+	if takes_volume "$1"; then
+		[ "$(cat "$VOLUME" 2>/dev/null)" = headset ] || echo headset > "$VOLUME"
+	else
+		rm -f "$VOLUME"
+	fi
 	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && return 0
 	echo "$1" > "$ROUTE.tmp" && mv -f "$ROUTE.tmp" "$ROUTE"
 }
 
 unroute() {
-	rm -f "$ROUTE" "$ROUTE.tmp"
+	rm -f "$ROUTE" "$ROUTE.tmp" "$VOLUME"
+}
+
+# True while another copy of this script is scanning or pairing.
+busy() {
+	pid="$(cat "$BUSY" 2>/dev/null)"
+	[ -n "$pid" ] && [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null
+}
+
+claim() {
+	echo "$$" > "$BUSY"
+}
+
+release() {
+	rm -f "$BUSY"
 }
 
 # Settings > System > Bluetooth Audio writes bluetooth=off to spam.conf.
@@ -80,6 +126,7 @@ enabled() {
 
 once() {
 	[ -e "$ASLEEP" ] && return 0
+	busy && return 0
 	if ! enabled; then
 		unroute
 		# The hold file means this script brought the services up, so it takes them down.
@@ -114,17 +161,34 @@ once() {
 }
 
 scan() {
-	services_up || { echo "btaudio: the radio did not start" >&2; return 1; }
+	claim
+	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
 	$BTCTL --timeout "$SCAN_S" scan on >/dev/null 2>&1
+	release
 	$BTCTL devices
 }
 
 pair() {
 	is_mac "$1" || { echo "btaudio: '$1' is not a device address like AA:BB:CC:DD:EE:FF" >&2; return 2; }
-	services_up || { echo "btaudio: the radio did not start" >&2; return 1; }
-	$BTCTL --timeout 20 pair "$1" || return 1
-	$BTCTL trust "$1" || return 1
+	claim
+	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
+	$BTCTL --timeout 20 pair "$1"
+	# bluetoothctl can say yes or give up early, so the saved link key decides. A failed
+	# attempt is removed, or BlueZ would keep the device around as if it were known.
+	tries=3
+	until paired | grep -qx "$1" || [ "$tries" -le 1 ]; do
+		tries=$((tries - 1))
+		sleep "${AGS_BT_SETTLE_S:-1}"
+	done
+	if ! paired | grep -qx "$1"; then
+		$BTCTL remove "$1" >/dev/null 2>&1
+		release
+		echo "btaudio: $1 did not pair. Put it in pairing mode and try again." >&2
+		return 1
+	fi
+	$BTCTL trust "$1" >/dev/null 2>&1 || true
 	$BTCTL --timeout "$CONNECT_S" connect "$1" || true
+	release
 	once
 }
 
@@ -176,7 +240,14 @@ loop)
 scan) scan ;;
 pair) pair "${2:-}" ;;
 forget) forget "${2:-}" ;;
-status) cat "$ROUTE" 2>/dev/null || echo "no headset connected" ;;
+status)
+	for mac in $(paired); do echo "paired $mac"; done
+	if [ -s "$ROUTE" ]; then
+		echo "playing to $(cat "$ROUTE"), volume by $(cat "$VOLUME" 2>/dev/null || echo software)"
+	else
+		echo "no headset connected"
+	fi
+	;;
 stop) stop ;;
 *)
 	echo "usage: btaudio.sh once|loop|scan|pair ADDRESS|forget ADDRESS|status|stop|sleep|wake" >&2

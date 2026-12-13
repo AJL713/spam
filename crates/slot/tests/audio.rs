@@ -563,3 +563,47 @@ fn a_headset_that_will_not_open_gives_the_sound_back_to_the_speaker() {
     assert_eq!(route.headset(), Some("BC:80:4E:75:77:28"));
     assert!(route.see(None), "a lost headset did not reopen the output");
 }
+
+#[test]
+fn a_headset_with_the_volume_gets_full_scale_samples() {
+    use slot::audio::bt::sample_level;
+    assert_eq!(sample_level(false, 40), 40);
+    assert_eq!(sample_level(true, 40), 100);
+    assert_eq!(sample_level(true, 1), 100);
+    // Mute still silences the samples, whatever the headset does with its volume.
+    assert_eq!(sample_level(true, 0), 0);
+}
+
+#[test]
+fn a_level_maps_evenly_onto_the_headset_mixer() {
+    use slot::audio::bt::mixer_step;
+    assert_eq!(mixer_step(0, 0, 127), 0);
+    assert_eq!(mixer_step(50, 0, 127), 64);
+    assert_eq!(mixer_step(100, 0, 127), 127);
+    assert_eq!(mixer_step(200, 0, 127), 127);
+    assert_eq!(mixer_step(50, 10, 10), 10);
+}
+
+#[test]
+fn only_a2dp_controls_take_the_headset_volume() {
+    use slot::audio::bt::is_playback_control;
+    assert!(is_playback_control("AirPods Pro - A2DP"));
+    assert!(is_playback_control("A2DP"));
+    assert!(!is_playback_control("AirPods Pro - SCO"));
+    assert!(!is_playback_control("AirPods Pro | Battery"));
+}
+
+#[test]
+fn the_volume_file_sits_beside_the_route_and_must_say_headset() {
+    use slot::audio::bt::{headset_takes_volume, volume_file};
+    let dir = std::env::temp_dir().join(format!("slot-btvol-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = volume_file(&dir.join("slotbt.audio"));
+    assert_eq!(file, dir.join("slotbt.volume"));
+    assert!(!headset_takes_volume(&file));
+    std::fs::write(&file, "headset\n").unwrap();
+    assert!(headset_takes_volume(&file));
+    std::fs::write(&file, "software\n").unwrap();
+    assert!(!headset_takes_volume(&file));
+    let _ = std::fs::remove_dir_all(dir);
+}

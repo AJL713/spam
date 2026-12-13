@@ -539,7 +539,7 @@ mod tests {
         std::fs::create_dir_all(&device).unwrap();
         std::fs::write(
             device.join("info"),
-            "[General]\nName=A Very Long Headset Name\n",
+            "[General]\nName=A Very Long Headset Name\n\n[LinkKey]\nKey=00\n",
         )
         .unwrap();
         menu.tick(5000.0, true);

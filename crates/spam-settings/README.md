@@ -30,6 +30,15 @@ code only forwards the new rows there.
 - A custom logo uploaded from the web page after a logo was picked in the menu needs
   Boot Logo set to Custom.
 
+- **One volume.** While a headset plays, slot sends the full signal and the volume buttons
+  move the headset's own volume (AVRCP absolute volume, through BlueALSA's mixer). A
+  headset that does not take a volume keeps the old behaviour, where slot scales the
+  sound. `sh /mnt/sdcard/System/btaudio.sh status` says which one is in use, and
+  `bluetooth_volume=software` in `Config/spam.conf` forces the old behaviour.
+- **Paired means a saved key.** A headset counts as paired only once BlueZ has saved its
+  link key. A pairing that fails is removed, so it is not listed and nothing reconnects
+  to it. The background reconnect also waits while a search or pairing runs.
+
 ## Test on the device
 
 1. Settings, System: Bluetooth Audio, Sleep and Boot Logo are listed. Tools lists

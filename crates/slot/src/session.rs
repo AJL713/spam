@@ -91,7 +91,7 @@ impl Session {
         if samples.is_empty() {
             return;
         }
-        crate::audio::volume::apply(&mut samples, self.app.output_volume());
+        crate::audio::volume::apply_output(&mut samples, self.app.output_volume());
         self.sink.ring().mix(&samples);
     }
 
@@ -102,7 +102,7 @@ impl Session {
             return;
         }
         let mut samples = sfx.render(rate);
-        crate::audio::volume::apply(&mut samples, self.app.output_volume());
+        crate::audio::volume::apply_output(&mut samples, self.app.output_volume());
         ring.mix(&samples);
     }
 
@@ -386,6 +386,7 @@ impl Session {
         }
         self.wifi_up = up;
         self.sink.hold_open(self.app.headphones());
+        crate::audio::bt::want_volume(self.app.output_volume());
         if let Some(emu) = &self.emu {
             emu.set_volume(self.app.output_volume());
         }

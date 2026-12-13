@@ -3,6 +3,15 @@ pub fn gain(volume: u8) -> f32 {
     v * v
 }
 
+/// Applies the player's volume to samples on their way out. While a Bluetooth headset has
+/// the volume, the samples pass at full scale and the headset does the rest.
+pub fn apply_output(samples: &mut [i16], volume: u8) {
+    apply(
+        samples,
+        super::bt::sample_level(super::bt::headset_volume(), volume),
+    );
+}
+
 pub fn apply(samples: &mut [i16], volume: u8) {
     match volume.min(100) {
         100 => {}

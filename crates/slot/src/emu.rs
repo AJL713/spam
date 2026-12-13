@@ -910,7 +910,7 @@ impl Worker {
                         drc_ratio(queued, target) * base * f64::from(span) / f64::from(ran),
                     );
                     resampler.process(&audio, &mut out);
-                    crate::audio::volume::apply(
+                    crate::audio::volume::apply_output(
                         &mut out,
                         self.shared.volume.load(Ordering::Relaxed),
                     );

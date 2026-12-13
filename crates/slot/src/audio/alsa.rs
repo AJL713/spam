@@ -1,4 +1,4 @@
-use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_long, c_uint, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread::JoinHandle;
@@ -29,6 +29,13 @@ const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
 
 const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 
+/// BlueALSA's mixer: one playback control per connected headset.
+const BT_MIXER: &str = "bluealsa";
+
+/// Silence played after the headset gives the volume back, while samples that were queued
+/// at full scale for it drain away instead of reaching the speaker.
+const QUIET_AFTER_HEADSET: Duration = Duration::from_millis(200);
+
 type PcmOpen = unsafe extern "C" fn(*mut *mut c_void, *const c_char, c_int, c_int) -> c_int;
 type PcmSetParams =
     unsafe extern "C" fn(*mut c_void, c_int, c_int, c_uint, c_uint, c_int, c_uint) -> c_int;
@@ -38,7 +45,119 @@ type PcmDrop = unsafe extern "C" fn(*mut c_void) -> c_int;
 type PcmClose = unsafe extern "C" fn(*mut c_void) -> c_int;
 type StrError = unsafe extern "C" fn(c_int) -> *const c_char;
 
+type MixerOpen = unsafe extern "C" fn(*mut *mut c_void, c_int) -> c_int;
+type MixerAttach = unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int;
+type MixerRegister = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> c_int;
+type MixerCall = unsafe extern "C" fn(*mut c_void) -> c_int;
+type MixerElem = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
+type SelemName = unsafe extern "C" fn(*mut c_void) -> *const c_char;
+type SelemRange = unsafe extern "C" fn(*mut c_void, *mut c_long, *mut c_long) -> c_int;
+type SelemSetVolume = unsafe extern "C" fn(*mut c_void, c_long) -> c_int;
+type SelemSetSwitch = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+
+/// libasound's simple mixer calls, used only to move a Bluetooth headset's volume.
+#[derive(Clone, Copy)]
+struct MixerFns {
+    open: MixerOpen,
+    attach: MixerAttach,
+    register: MixerRegister,
+    load: MixerCall,
+    close: MixerCall,
+    first: MixerElem,
+    next: MixerElem,
+    name: SelemName,
+    has_volume: MixerCall,
+    range: SelemRange,
+    set_volume: SelemSetVolume,
+    set_switch: SelemSetSwitch,
+}
+
+impl MixerFns {
+    fn load(lib: &Library) -> Option<Self> {
+        macro_rules! get {
+            ($name:literal) => {
+                *lib.get(concat!($name, "\0").as_bytes()).ok()?
+            };
+        }
+        unsafe {
+            Some(MixerFns {
+                open: get!("snd_mixer_open"),
+                attach: get!("snd_mixer_attach"),
+                register: get!("snd_mixer_selem_register"),
+                load: get!("snd_mixer_load"),
+                close: get!("snd_mixer_close"),
+                first: get!("snd_mixer_first_elem"),
+                next: get!("snd_mixer_elem_next"),
+                name: get!("snd_mixer_selem_get_name"),
+                has_volume: get!("snd_mixer_selem_has_playback_volume"),
+                range: get!("snd_mixer_selem_get_playback_volume_range"),
+                set_volume: get!("snd_mixer_selem_set_playback_volume_all"),
+                set_switch: get!("snd_mixer_selem_set_playback_switch_all"),
+            })
+        }
+    }
+}
+
+/// An open BlueALSA mixer. Setting a level there reaches the headset as an absolute volume.
+struct HeadsetVolume {
+    fns: MixerFns,
+    mixer: *mut c_void,
+    level: u8,
+}
+
+impl HeadsetVolume {
+    fn open(fns: MixerFns, level: u8) -> Result<Self, String> {
+        let name = CString::new(BT_MIXER).map_err(|e| e.to_string())?;
+        let mut mixer: *mut c_void = std::ptr::null_mut();
+        if unsafe { (fns.open)(&mut mixer, 0) } < 0 || mixer.is_null() {
+            return Err("the mixer did not open".into());
+        }
+        let mut volume = HeadsetVolume { fns, mixer, level };
+        let ready = unsafe {
+            (fns.attach)(mixer, name.as_ptr()) >= 0
+                && (fns.register)(mixer, std::ptr::null_mut(), std::ptr::null_mut()) >= 0
+                && (fns.load)(mixer) >= 0
+        };
+        match ready && volume.set(level) {
+            true => Ok(volume),
+            false => Err(format!("{BT_MIXER} has no headset volume control")),
+        }
+    }
+
+    /// Moves every headset playback control. False when there was none to move.
+    fn set(&mut self, level: u8) -> bool {
+        let mut moved = false;
+        let mut elem = unsafe { (self.fns.first)(self.mixer) };
+        while !elem.is_null() {
+            let name = unsafe { (self.fns.name)(elem) };
+            let ours = !name.is_null()
+                && bt::is_playback_control(&unsafe { CStr::from_ptr(name) }.to_string_lossy())
+                && unsafe { (self.fns.has_volume)(elem) } > 0;
+            if ours {
+                let (mut min, mut max): (c_long, c_long) = (0, 0);
+                if unsafe { (self.fns.range)(elem, &mut min, &mut max) } >= 0 {
+                    let step = bt::mixer_step(level, min, max);
+                    moved |= unsafe { (self.fns.set_volume)(elem, step) } >= 0;
+                    unsafe { (self.fns.set_switch)(elem, 1) };
+                }
+            }
+            elem = unsafe { (self.fns.next)(elem) };
+        }
+        if moved {
+            self.level = level;
+        }
+        moved
+    }
+}
+
+impl Drop for HeadsetVolume {
+    fn drop(&mut self) {
+        unsafe { (self.fns.close)(self.mixer) };
+    }
+}
+
 struct Alsa {
+    mixer: Option<MixerFns>,
     open: PcmOpen,
     set_params: PcmSetParams,
     writei: PcmWritei,
@@ -62,6 +181,7 @@ impl Alsa {
         }
         unsafe {
             Ok(Alsa {
+                mixer: MixerFns::load(&lib),
                 open: get!("snd_pcm_open"),
                 set_params: get!("snd_pcm_set_params"),
                 writei: get!("snd_pcm_writei"),
@@ -222,6 +342,11 @@ struct Playback {
     usb: Option<u32>,
     bt: Route,
     bt_route: std::path::PathBuf,
+    bt_volume: std::path::PathBuf,
+    /// Open while the headset has the volume.
+    volume: Option<HeadsetVolume>,
+    volume_refused: bool,
+    quiet_until: Option<Instant>,
 }
 
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
@@ -235,7 +360,11 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         follow_jack: follows_jack(std::env::var("IS_DSOS").ok().as_deref()),
         usb: present_usb_card(),
         bt: Route::default(),
+        bt_volume: bt::volume_file(&bt::route_file()),
         bt_route: bt::route_file(),
+        volume: None,
+        volume_refused: false,
+        quiet_until: None,
     })
 }
 
@@ -249,6 +378,12 @@ impl Playback {
         let mut usb_checked = Instant::now();
         while !stop.load(Ordering::Relaxed) {
             ring.fill(&mut buf);
+            match self.quiet_until {
+                Some(until) if Instant::now() < until => buf.fill(0),
+                Some(_) => self.quiet_until = None,
+                None => {}
+            }
+            self.follow_volume(ring);
             let hold = silence.hear(&buf, span) || ring.awake();
             let rerouted = self.follow_jack && route.changed();
             if rerouted && self.pcm.is_some() {
@@ -274,9 +409,12 @@ impl Playback {
                         }
                         None => eprintln!("slot: audio moved off Bluetooth"),
                     }
+                    self.volume_back(ring);
+                    self.volume_refused = false;
                     self.release();
                     self.failing = false;
                 }
+                self.offer_volume(ring);
             }
             match (self.pcm, hold) {
                 (Some(_), false) if !jack.plugged() => {
@@ -292,6 +430,7 @@ impl Playback {
                     }
                     Err(e) => {
                         if self.bt.failed() {
+                            self.volume_back(ring);
                             eprintln!("slot: audio: {e}, Bluetooth headset left alone");
                             self.failing = false;
                         } else if !self.failing {
@@ -309,13 +448,70 @@ impl Playback {
                         if self.usb.is_none() && self.bt.headset().is_none() {
                             return;
                         }
-                        self.bt.failed();
+                        if self.bt.failed() {
+                            self.volume_back(ring);
+                        }
                         self.release();
                     }
                 }
                 None => std::thread::sleep(pace.wait(Instant::now())),
             }
         }
+    }
+
+    /// Gives the headset the volume once btaudio.sh says it takes one and it is playing.
+    fn offer_volume(&mut self, ring: &Ring) {
+        let takes = self.bt.headset().is_some() && bt::headset_takes_volume(&self.bt_volume);
+        if !takes {
+            self.volume_back(ring);
+            return;
+        }
+        if self.volume.is_some() || self.pcm.is_none() {
+            return;
+        }
+        let opened = match self.alsa.mixer {
+            Some(fns) => HeadsetVolume::open(fns, bt::wanted_volume()),
+            None => Err("libasound has no mixer".into()),
+        };
+        match opened {
+            Ok(volume) => {
+                eprintln!("slot: audio volume handed to the Bluetooth headset");
+                self.volume = Some(volume);
+                self.volume_refused = false;
+                bt::set_headset_volume(true);
+            }
+            Err(e) if !self.volume_refused => {
+                eprintln!("slot: audio: {e}, keeping the volume here");
+                self.volume_refused = true;
+            }
+            Err(_) => {}
+        }
+    }
+
+    /// Passes a volume change on to the headset.
+    fn follow_volume(&mut self, ring: &Ring) {
+        let level = bt::wanted_volume();
+        let lost = match &mut self.volume {
+            Some(volume) if volume.level != level => !volume.set(level),
+            _ => false,
+        };
+        if lost {
+            eprintln!("slot: audio: the headset stopped taking a volume");
+            self.volume_back(ring);
+            self.volume_refused = true;
+        }
+    }
+
+    /// Takes the volume back. Samples already queued are at full scale, so they are
+    /// dropped and a moment of silence covers any that are still on their way.
+    fn volume_back(&mut self, ring: &Ring) {
+        if self.volume.take().is_none() {
+            return;
+        }
+        bt::set_headset_volume(false);
+        ring.hush();
+        self.quiet_until = Some(Instant::now() + QUIET_AFTER_HEADSET);
+        eprintln!("slot: audio volume taken back from the Bluetooth headset");
     }
 
     fn write(&self, pcm: *mut c_void, buf: &[i16], ring: &Ring) -> bool {
@@ -355,6 +551,9 @@ impl Playback {
 
 impl Drop for Playback {
     fn drop(&mut self) {
+        if self.volume.take().is_some() {
+            bt::set_headset_volume(false);
+        }
         self.release();
     }
 }
