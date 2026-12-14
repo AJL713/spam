@@ -49,7 +49,7 @@ reset() {
 	mkdir -p "$TMP/run" "$TMP/store/00:11:22:33:44:55" "$TMP/bin"
 	if [ "$1" = yes ]; then
 		mkdir -p "$TMP/store/00:11:22:33:44:55/$MAC"
-		printf '[General]\nName=Buds\n\n[LinkKey]\nKey=00\n' > "$TMP/store/00:11:22:33:44:55/$MAC/info"
+		printf '[General]\nName=Buds\nTrusted=true\n' > "$TMP/store/00:11:22:33:44:55/$MAC/info"
 	elif [ "$1" = failed ]; then
 		mkdir -p "$TMP/store/00:11:22:33:44:55/$MAC"
 		printf '[General]\nName=Buds\n' > "$TMP/store/00:11:22:33:44:55/$MAC/info"
@@ -57,7 +57,7 @@ reset() {
 	mkdir -p "$TMP/store/00:11:22:33:44:55/cache"
 	: > "$TMP/store/00:11:22:33:44:55/settings"
 	if [ "$2" = yes ]; then
-		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: yes";; esac'
+		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: yes"; echo "	Paired: yes";; esac'
 	else
 		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: no";; esac'
 	fi
@@ -133,20 +133,16 @@ grep -q "pair $MAC" "$TMP/bluetoothctl.log" || fail "pair did not pair"
 grep -q "trust $MAC" "$TMP/bluetoothctl.log" || fail "pair did not trust the headset"
 [ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "a freshly paired headset was not routed"
 
-# A refused pairing leaves a device folder with no link key. It is not paired: nothing
+# A refused pairing leaves a device folder that was never trusted. It is not paired: nothing
 # reconnects to it, and the failed attempt is removed.
 reset failed no no
 bt once || fail "once after a failed pairing exited $?"
 [ ! -e "$TMP/bluetoothctl.log" ] || fail "tried to reconnect a headset that never paired"
 [ ! -e "$TMP/run/slotbt.hold" ] || fail "a headset that never paired held the radio"
-bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded without a saved link key"
-grep -q "remove $MAC" "$TMP/bluetoothctl.log" && fail "removed a pairing that bluetoothctl called a success"
-grep -q "no link key" "$TMP/btaudio.log" || fail "a pairing without a key was not logged"
-make_fake bluetoothctl 'case "$1" in --timeout) echo "Failed to pair: org.bluez.Error.AuthenticationRejected"; exit 1;; esac'
-bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded although it was refused"
+bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded although BlueZ did not report it paired"
 grep -q "remove $MAC" "$TMP/bluetoothctl.log" || fail "a failed pairing was not removed"
-grep -q "AuthenticationRejected" "$TMP/btaudio.log" || fail "the reason a pairing failed was not logged"
 grep -q "trust $MAC" "$TMP/bluetoothctl.log" && fail "trusted a headset that did not pair"
+grep -q "not paired" "$TMP/btaudio.log" || fail "a failed pairing was not logged"
 [ ! -e "$TMP/run/slotbt.busy" ] || fail "a failed pairing left the busy flag"
 bt status | grep -q paired && fail "status lists a headset that never paired"
 

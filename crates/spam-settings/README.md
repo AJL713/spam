@@ -39,9 +39,10 @@ code only forwards the new rows there.
   headset that does not take a volume keeps the old behaviour, where slot scales the
   sound. `sh /mnt/sdcard/System/btaudio.sh status` says which one is in use, and
   `bluetooth_volume=software` in `Config/spam.conf` forces the old behaviour.
-- **Paired means a saved key.** A headset counts as paired only once BlueZ has saved its
-  link key. A pairing that fails is removed, so it is not listed and nothing reconnects
-  to it. The background reconnect also waits while a search or pairing runs.
+- **Paired means trusted.** `btaudio.sh pair` trusts a headset only after BlueZ reports it
+  paired, and a headset counts as paired when its BlueZ file says `Trusted=true`. A pairing
+  that fails is removed, so it is not listed and nothing reconnects to it. The background
+  reconnect also waits while a search or pairing runs.
 
 ## Test on the device
 

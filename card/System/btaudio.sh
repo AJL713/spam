@@ -50,11 +50,13 @@ is_mac() {
 	return 1
 }
 
-# BlueZ keeps one folder per known device, so this needs no daemon running. A device is
-# paired only once its link key is saved: a pairing that failed leaves a folder without one.
+# BlueZ keeps one folder per known device, so this needs no daemon running. pair() trusts
+# a headset only after BlueZ reports it paired, so Trusted=true marks the ones that are:
+# a pairing that failed leaves a folder without it. (The link key is no use as the mark.
+# On the RG SP BlueZ reports "Pairing successful" with no [LinkKey] section in the file.)
 paired() {
 	for d in "$STORE"/*/*/; do
-		grep -q '^\[LinkKey\]' "${d}info" 2>/dev/null || continue
+		grep -q '^Trusted=true' "${d}info" 2>/dev/null || continue
 		mac="$(basename "$d")"
 		is_mac "$mac" && echo "$mac"
 	done
@@ -189,25 +191,19 @@ pair() {
 	said="$($BTCTL --timeout 20 pair "$1" 2>&1)"
 	answer=$?
 	log "pair $1 exit $answer: $(echo "$said" | tr '\n' ';')"
-	# The saved link key is what makes a headset paired, so wait a moment for it.
-	tries=3
-	until paired | grep -qx "$1" || [ "$tries" -le 1 ]; do
-		tries=$((tries - 1))
-		sleep "${AGS_BT_SETTLE_S:-1}"
-	done
-	if ! paired | grep -qx "$1"; then
-		log "pair $1: no link key in $STORE, info holds: $(cat "$STORE"/*/"$1"/info 2>&1 | grep '^\[' | tr '\n' ' ')"
+	# bluetoothctl exits 0 either way, so BlueZ is asked what came of it.
+	if ! $BTCTL info "$1" 2>/dev/null | grep -q 'Paired: yes'; then
 		# A refused attempt is removed, or BlueZ would keep the device as if it were known.
-		# One that bluetoothctl called a success is left alone for the log to explain.
-		[ "$answer" -ne 0 ] && $BTCTL remove "$1" >/dev/null 2>&1
+		$BTCTL remove "$1" >/dev/null 2>&1
 		release
+		log "pair $1: not paired"
 		echo "btaudio: $1 did not pair. Put it in pairing mode and try again." >&2
 		return 1
 	fi
-	log "pair $1: link key saved"
 	$BTCTL trust "$1" >/dev/null 2>&1 || true
 	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1)"
 	log "connect $1 exit $?: $(echo "$said" | tr '\n' ';')"
+	log "saved for $1: $(grep -h -e '^\[' -e '^Trusted' "$STORE"/*/"$1"/info 2>&1 | tr '\n' ' ')"
 	release
 	once
 }

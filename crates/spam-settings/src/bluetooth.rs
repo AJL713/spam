@@ -64,8 +64,8 @@ pub fn parse_devices(listing: &str) -> Vec<Headset> {
 }
 
 /// BlueZ keeps one folder per known device with an `info` file, so no daemon is needed. A
-/// device is paired only once its link key is saved there: a pairing that was refused
-/// leaves the folder without one.
+/// device is paired once `btaudio.sh pair` has trusted it, which it does only after BlueZ
+/// reports the pairing: a pairing that was refused leaves the folder without `Trusted=true`.
 fn paired(store: &Path) -> Vec<Headset> {
     let mut found = Vec::new();
     for adapter in fs::read_dir(store).into_iter().flatten().flatten() {
@@ -74,7 +74,7 @@ fn paired(store: &Path) -> Vec<Headset> {
             let Ok(info) = fs::read_to_string(device.path().join("info")) else {
                 continue;
             };
-            if is_mac(&mac) && info.lines().any(|line| line.trim() == "[LinkKey]") {
+            if is_mac(&mac) && info.lines().any(|line| line.trim() == "Trusted=true") {
                 let name = conf::get(&info, "Name").unwrap_or_else(|| mac.clone());
                 found.push(Headset { mac, name });
             }
@@ -264,7 +264,7 @@ mod tests {
         fs::create_dir_all(&device).unwrap();
         fs::write(
             device.join("info"),
-            "[General]\nName=AirPods Pro\n\n[LinkKey]\nKey=00\n",
+            "[General]\nName=AirPods Pro\nTrusted=true\n",
         )
         .unwrap();
         let refused = card.join("store/00:11:22:33:44:55/11:22:33:44:55:66");

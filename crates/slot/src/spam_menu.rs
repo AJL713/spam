@@ -612,7 +612,7 @@ mod tests {
         std::fs::create_dir_all(&device).unwrap();
         std::fs::write(
             device.join("info"),
-            format!("[General]\nName={name}\n\n[LinkKey]\nKey=00\n"),
+            format!("[General]\nName={name}\nTrusted=true\n"),
         )
         .unwrap();
     }
