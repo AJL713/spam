@@ -230,7 +230,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Sleep,
             QuickRow::Achievements,
             QuickRow::RaUsername,
-            QuickRow::RaPassword
+            QuickRow::RaPassword,
+            QuickRow::PlayBluetooth
         ]
     );
     for page in [
@@ -429,14 +430,13 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::States,
             QuickRow::Screenshots,
             QuickRow::Guide,
-            QuickRow::PlayBluetooth,
             QuickRow::Settings,
             QuickRow::ExitGame
         ]
     );
     assert_eq!(
         QuickRow::SETTINGS.map(QuickRow::label),
-        ["Screen", "Gameplay", "Controls"]
+        ["Screen", "Gameplay", "Controls", "Bluetooth"]
     );
     assert_eq!(
         QuickRow::CONTROLS.map(QuickRow::label),

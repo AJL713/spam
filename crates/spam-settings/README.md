@@ -5,7 +5,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 
 | Where | Row | What it does | Stored in |
 | --- | --- | --- | --- |
-| System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. The in-game menu has a Bluetooth switch that shows the connected headset | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
+| System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. The in-game menu has the same switch and headset status under Settings > Bluetooth | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, Spam, Spam Full Screen, or Custom when `Config/bootlogo.bmp` exists | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
@@ -56,6 +56,6 @@ code only forwards the new rows there.
    headset reconnects.
 5. Open Headsets, forget the headset (A twice), then Search for Headsets with the headset
    in pairing mode. Pair it from the list and play a game to hear it. In the game, the
-   menu button shows a Bluetooth row with the headset's name.
+   menu button's Settings > Bluetooth shows the switch and the headset's name.
 6. RetroAchievements: Status shows Signed In with the existing account. Change Username,
    see Restart to Apply, then set it back.

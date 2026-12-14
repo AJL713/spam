@@ -2735,6 +2735,7 @@ impl App {
         if self.single_cart() {
             hidden.push(QuickRow::ExitGame);
         }
+        self.spam.hide(&mut hidden);
         if self.playing_platform().hardware() != Platform::Gba {
             hidden.extend([QuickRow::GameL, QuickRow::GameR]);
         }
@@ -6488,7 +6489,7 @@ impl App {
             QuickRow::Screenshots => self.open_shots(),
             QuickRow::Guide => self.open_guide(),
             QuickRow::ExitGame => self.eject(),
-            QuickRow::PlayBluetooth => self.change_setting(row, true),
+            QuickRow::BtPower => self.change_setting(row, true),
             _ => {
                 if let Some(child) = row.child() {
                     let first = child.shown(&self.in_game_hidden()).first().copied();

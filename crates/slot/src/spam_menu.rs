@@ -120,11 +120,7 @@ impl SpamMenu {
         .contains(&row.page())
             || matches!(
                 row,
-                QuickRow::Bluetooth
-                    | QuickRow::Sleep
-                    | QuickRow::BootLogo
-                    | QuickRow::Achievements
-                    | QuickRow::PlayBluetooth
+                QuickRow::Bluetooth | QuickRow::Sleep | QuickRow::BootLogo | QuickRow::Achievements
             )
     }
 
@@ -241,8 +237,7 @@ impl SpamMenu {
 
     fn text(&self, row: QuickRow) -> String {
         match row {
-            QuickRow::PlayBluetooth if !self.bt.enabled => "Off".to_string(),
-            QuickRow::BtHeadset | QuickRow::PlayBluetooth => {
+            QuickRow::BtHeadset => {
                 let connected = self
                     .bt
                     .paired
@@ -323,7 +318,7 @@ impl SpamMenu {
     /// Left or right on a row. Rows that only open ignore it.
     pub fn step(&mut self, row: QuickRow, right: bool, now: f64) {
         match row {
-            QuickRow::BtPower | QuickRow::PlayBluetooth => self.set_bluetooth(!self.bt.enabled),
+            QuickRow::BtPower => self.set_bluetooth(!self.bt.enabled),
             QuickRow::SleepSuspend => {
                 self.power.suspend = !self.power.suspend;
                 self.save_power();
@@ -359,7 +354,6 @@ impl SpamMenu {
     pub fn open(&mut self, row: QuickRow, now: f64) -> Option<Entry> {
         match row {
             QuickRow::BtPower
-            | QuickRow::PlayBluetooth
             | QuickRow::SleepSuspend
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
@@ -526,7 +520,7 @@ mod tests {
     #[test]
     fn every_spam_row_is_owned_and_no_slot_row_is() {
         let owned = QuickRow::ALL.into_iter().filter(|r| SpamMenu::owns(*r));
-        assert_eq!(owned.count(), 15);
+        assert_eq!(owned.count(), 14);
         for row in [QuickRow::Wifi, QuickRow::LidOff, QuickRow::Romm] {
             assert!(!SpamMenu::owns(row), "{row:?}");
         }
@@ -648,21 +642,16 @@ mod tests {
         let mut menu = bluetooth_menu(card.path());
         assert_eq!(menu.value(QuickRow::Bluetooth), Some(QuickValue::On));
         assert_eq!(menu.text(QuickRow::BtHeadset), "None Paired");
-        assert_eq!(menu.text(QuickRow::PlayBluetooth), "None Paired");
         pair_on_disk(card.path(), "AA:BB:CC:00:11:22", "A Very Long Headset Name");
         menu.tick(5000.0, true);
         assert_eq!(menu.text(QuickRow::BtHeadset), "Not Connected");
         std::fs::write(card.path().join("route"), "AA:BB:CC:00:11:22\n").unwrap();
         menu.tick(7000.0, true);
         assert_eq!(menu.text(QuickRow::BtHeadset), "A Very Long H...");
-        assert_eq!(menu.text(QuickRow::PlayBluetooth), "A Very Long H...");
         assert!(!hidden(&menu).contains(&QuickRow::BtHeadset));
-        // The in-game row is the same switch.
-        menu.step(QuickRow::PlayBluetooth, true, 0.0);
+        menu.step(QuickRow::BtPower, true, 0.0);
         assert_eq!(menu.value(QuickRow::BtPower), Some(QuickValue::Off));
-        assert_eq!(menu.text(QuickRow::PlayBluetooth), "Off");
         assert!(hidden(&menu).contains(&QuickRow::BtHeadset));
-        assert!(!hidden(&menu).contains(&QuickRow::PlayBluetooth));
     }
 
     #[test]

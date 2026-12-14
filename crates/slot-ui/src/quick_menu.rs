@@ -160,7 +160,7 @@ pub enum QuickRow {
     RaUsername,
     RaPassword,
     RaStatus,
-    /// The Bluetooth switch on the in-game menu.
+    /// Bluetooth in the in-game Settings. It opens the same page as System > Bluetooth Audio.
     PlayBluetooth,
 }
 
@@ -512,7 +512,7 @@ impl QuickRow {
         QuickRow::ResumePowerOn,
     ];
 
-    pub const PLAY: [QuickRow; 10] = [
+    pub const PLAY: [QuickRow; 9] = [
         QuickRow::Resume,
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
@@ -520,15 +520,15 @@ impl QuickRow {
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Guide,
-        QuickRow::PlayBluetooth,
         QuickRow::Settings,
         QuickRow::ExitGame,
     ];
 
-    pub const SETTINGS: [QuickRow; 3] = [
+    pub const SETTINGS: [QuickRow; 4] = [
         QuickRow::PlayScreen,
         QuickRow::PlayGameplay,
         QuickRow::PlayControls,
+        QuickRow::PlayBluetooth,
     ];
 
     pub const PLAY_SCREEN: [QuickRow; 12] = [
@@ -645,11 +645,11 @@ impl QuickRow {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Settings
-            | QuickRow::PlayBluetooth
             | QuickRow::ExitGame => &QuickRow::PLAY,
-            QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
-                &QuickRow::SETTINGS
-            }
+            QuickRow::PlayScreen
+            | QuickRow::PlayGameplay
+            | QuickRow::PlayControls
+            | QuickRow::PlayBluetooth => &QuickRow::SETTINGS,
             r if r.game_button().is_some() => &QuickRow::CONTROLS,
             r if r.shortcut().is_some() => &QuickRow::SHORTCUTS,
             QuickRow::CollPrev | QuickRow::CollNext => &QuickRow::COLLECTION_KEYS,
@@ -698,6 +698,7 @@ impl QuickRow {
         match self.parent() {
             Some(QuickRow::Game) => Some(QuickRow::PlayGameplay),
             Some(QuickRow::ControlsInGame) => Some(QuickRow::PlayControls),
+            Some(QuickRow::Bluetooth) => Some(QuickRow::PlayBluetooth),
             parent => parent,
         }
     }
@@ -728,7 +729,7 @@ impl QuickRow {
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
             QuickRow::Wifi => Some(QuickRow::WIFI[0]),
-            QuickRow::Bluetooth => Some(QuickRow::BLUETOOTH[0]),
+            QuickRow::Bluetooth | QuickRow::PlayBluetooth => Some(QuickRow::BLUETOOTH[0]),
             QuickRow::Sleep => Some(QuickRow::SLEEP[0]),
             QuickRow::Achievements => Some(QuickRow::ACHIEVEMENTS[0]),
             QuickRow::Controls => Some(QuickRow::CONTROL_PAGES[0]),
@@ -935,6 +936,7 @@ impl QuickRow {
                 | QuickRow::ControlsCollections
                 | QuickRow::ControlsInGame
                 | QuickRow::PlayControls
+                | QuickRow::PlayBluetooth
                 | QuickRow::Shortcuts
                 | QuickRow::ScreenGba
                 | QuickRow::ScreenGbc
@@ -1831,9 +1833,8 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 pub type FacePair = [(TexId, u32, u32); 2];
 
 /// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
-pub const SPAM_TEXT_ROWS: [QuickRow; 5] = [
+pub const SPAM_TEXT_ROWS: [QuickRow; 4] = [
     QuickRow::BtHeadset,
-    QuickRow::PlayBluetooth,
     QuickRow::RaUsername,
     QuickRow::RaPassword,
     QuickRow::RaStatus,
