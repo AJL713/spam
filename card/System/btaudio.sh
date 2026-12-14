@@ -200,7 +200,9 @@ pair() {
 	is_mac "$1" || { echo "btaudio: '$1' is not a device address like AA:BB:CC:DD:EE:FF" >&2; return 2; }
 	claim
 	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
-	said="$($BTCTL --timeout 20 pair "$1" 2>&1)"
+	# Pairing takes a few seconds. AirPods drop a link that carries nothing soon after, and
+	# the pairing with it, so the wait is kept short and the connect follows at once.
+	said="$($BTCTL --timeout "${AGS_BT_PAIR_S:-10}" pair "$1" 2>&1)"
 	answer=$?
 	log "pair $1 exit $answer: $(echo "$said" | tr '\n' ';')"
 	# bluetoothctl exits 0 either way, so BlueZ is asked what came of it.
