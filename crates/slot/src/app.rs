@@ -2735,7 +2735,7 @@ impl App {
         if self.single_cart() {
             hidden.push(QuickRow::ExitGame);
         }
-        self.spam.hide(&mut hidden);
+        self.spam.hide(&mut hidden, true);
         if self.playing_platform().hardware() != Platform::Gba {
             hidden.extend([QuickRow::GameL, QuickRow::GameR]);
         }
@@ -2973,6 +2973,8 @@ impl App {
             QuickRow::Romm
             | QuickRow::Bluetooth
             | QuickRow::BtPower
+            | QuickRow::BtLink
+            | QuickRow::BtQuickPair
             | QuickRow::PlayBluetooth
             | QuickRow::BtHeadset
             | QuickRow::Sleep
@@ -3839,7 +3841,7 @@ impl App {
         if self.romm.protocol == crate::romm::Protocol::Http {
             hidden.push(QuickRow::RommSelfSigned);
         }
-        self.spam.hide(&mut hidden);
+        self.spam.hide(&mut hidden, false);
         hidden
     }
 
@@ -6490,6 +6492,9 @@ impl App {
             QuickRow::Guide => self.open_guide(),
             QuickRow::ExitGame => self.eject(),
             QuickRow::BtPower => self.change_setting(row, true),
+            QuickRow::BtLink | QuickRow::BtQuickPair => {
+                self.spam.open(row, self.clock);
+            }
             _ => {
                 if let Some(child) = row.child() {
                     let first = child.shown(&self.in_game_hidden()).first().copied();
@@ -6605,6 +6610,8 @@ impl App {
                 self.phase = Phase::Headsets { at: 0 };
             }
             QuickRow::BtPower
+            | QuickRow::BtLink
+            | QuickRow::BtQuickPair
             | QuickRow::PlayBluetooth
             | QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
@@ -7140,6 +7147,8 @@ impl App {
             | QuickRow::Nickname
             | QuickRow::Bluetooth
             | QuickRow::BtPower
+            | QuickRow::BtLink
+            | QuickRow::BtQuickPair
             | QuickRow::PlayBluetooth
             | QuickRow::BtHeadset
             | QuickRow::Sleep
@@ -13858,7 +13867,7 @@ impl App {
         };
     }
 
-    /// The Headsets list: up and down move, A acts on the row, B goes back.
+    /// The Headsets list: up and down move, A acts on the row, X forgets, B goes back.
     fn headsets_input(&mut self, at: usize, action: Action) {
         let n = self.spam.headset_rows().len();
         let at = at.min(n - 1);
@@ -13866,6 +13875,7 @@ impl App {
             Action::GbaDown(Btn::Up) => (at + n - 1) % n,
             Action::GbaDown(Btn::Down) => (at + 1) % n,
             Action::GbaDown(Btn::A) => return self.spam.headset_press(at),
+            Action::GbaDown(Btn::X) => return self.spam.headset_forget(at),
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
                 self.spam.headset_left();
                 self.phase = Phase::QuickMenu {

@@ -35,6 +35,8 @@ pub enum BtEvent {
     ScanFailed,
     Paired(bool),
     Forgot(bool),
+    /// A connect or disconnect the player asked for has finished.
+    Linked(bool),
 }
 
 pub fn is_mac(text: &str) -> bool {
@@ -159,6 +161,31 @@ impl Bluetooth {
 
     pub fn pair(&self, mac: &str) -> bool {
         self.run(&["pair", mac], |out| Some(BtEvent::Paired(out.is_some())))
+    }
+
+    /// Searches and pairs the first unpaired headset found, for menus with no room for a
+    /// list. Reports `Found` with nothing when no headset was in pairing mode.
+    pub fn quick_pair(&self) -> bool {
+        self.run(&["quickpair"], |out| {
+            Some(match out.as_deref().map(str::trim) {
+                Some("none") => BtEvent::Found(Vec::new()),
+                Some(_) => BtEvent::Paired(true),
+                None => BtEvent::Paired(false),
+            })
+        })
+    }
+
+    pub fn connect(&self, mac: &str) -> bool {
+        self.run(&["connect", mac], |out| {
+            Some(BtEvent::Linked(out.is_some()))
+        })
+    }
+
+    /// Sends sound back to the speaker. The headset stays paired.
+    pub fn disconnect(&self, mac: &str) -> bool {
+        self.run(&["disconnect", mac], |out| {
+            Some(BtEvent::Linked(out.is_some()))
+        })
     }
 
     pub fn forget(&self, mac: &str) -> bool {

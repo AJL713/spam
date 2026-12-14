@@ -29,6 +29,9 @@ VOLUME="$RUN/slotbt.volume"
 # Holds the process id of a scan or pairing in progress. The loop stays out meanwhile, so
 # its reconnect attempts do not talk over the search.
 BUSY="$RUN/slotbt.busy"
+# Names a headset the player disconnected by hand. The loop leaves it alone until the
+# player connects it again or the handheld restarts.
+PARKED="$RUN/slotbt.parked"
 HOLD="$RUN/slotbt.hold"
 # While this file exists the device is going to sleep or asleep, and the loop stays out.
 ASLEEP="$RUN/slotbt.asleep"
@@ -77,6 +80,10 @@ services_up() {
 		fi
 	fi
 	$BTCTL power on >/dev/null 2>&1 || true
+	# A pairing made while the adapter is not pairable is never saved: the kernel asks for
+	# "no bonding" and BlueZ gets a key it is told not to keep. That is a pairing that works
+	# until bluetoothd restarts, at the next deep sleep or power-on.
+	$BTCTL pairable on >/dev/null 2>&1 || true
 	return 0
 }
 
@@ -158,7 +165,9 @@ once() {
 		unroute
 		return 1
 	fi
+	parked="$(cat "$PARKED" 2>/dev/null)"
 	for mac in $macs; do
+		[ "$mac" = "$parked" ] && continue
 		if connected "$mac" && playable "$mac"; then
 			route_to "$mac"
 			return 0
@@ -166,13 +175,24 @@ once() {
 	done
 	unroute
 	for mac in $macs; do
-		connected "$mac" || $BTCTL --timeout "$CONNECT_S" connect "$mac" >/dev/null 2>&1 || continue
+		[ "$mac" = "$parked" ] && continue
+		if ! connected "$mac"; then
+			said="$($BTCTL --timeout "$CONNECT_S" connect "$mac" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
+			connected "$mac" || { log_once "reconnect $mac failed: $said"; continue; }
+		fi
 		if playable "$mac"; then
 			route_to "$mac"
 			return 0
 		fi
 	done
 	return 0
+}
+
+# The loop runs every few seconds, so a failure that repeats is logged once.
+log_once() {
+	[ "$(cat "$RUN/slotbt.said" 2>/dev/null)" = "$*" ] && return 0
+	echo "$*" > "$RUN/slotbt.said"
+	log "$*"
 }
 
 scan() {
@@ -192,8 +212,57 @@ scan() {
 		printf 'scan off\nquit\n'
 	) | $BTCTL >/dev/null 2>&1
 	release
-	log "scan found: $($BTCTL devices 2>&1 | tr '\n' ';')"
-	$BTCTL devices
+	# Only audio devices are offered: BlueZ gives headphones, headsets and speakers an
+	# audio icon from the class they report. That leaves out televisions, phones, and
+	# devices whose names the menu cannot draw.
+	$BTCTL devices 2>/dev/null | while read -r word mac name; do
+		[ "$word" = Device ] && is_mac "$mac" || continue
+		icon="$($BTCTL info "$mac" 2>/dev/null | sed -n 's/^[[:space:]]*Icon: //p')"
+		log "scan saw $mac ${icon:-no-icon} $name"
+		case "$icon" in audio-*) echo "Device $mac $name" ;; esac
+	done
+}
+
+# Search, then pair the first headset found that is not paired yet. For the in-game menu,
+# which has no room for a list. Prints the headset's name, or "none" when nothing was found.
+quickpair() {
+	found="$(scan)" || return 1
+	known="$(paired)"
+	echo "$found" | while read -r word mac name; do
+		[ "$word" = Device ] || continue
+		echo "$known" | grep -qx "$mac" && continue
+		echo "$mac $name"
+		break
+	done > "$RUN/slotbt.pick"
+	read -r mac name < "$RUN/slotbt.pick" || true
+	rm -f "$RUN/slotbt.pick"
+	[ -n "${mac:-}" ] || { echo none; return 0; }
+	pair "$mac" >/dev/null || return 1
+	echo "$name"
+}
+
+# The player asks for a paired headset by hand.
+link() {
+	is_mac "$1" || return 2
+	rm -f "$PARKED"
+	claim
+	services_up || { release; return 1; }
+	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
+	log "connect $1 by hand: $said"
+	release
+	once
+	connected "$1"
+}
+
+# The player sends sound back to the speaker. The headset stays paired.
+unlink() {
+	is_mac "$1" || return 2
+	echo "$1" > "$PARKED"
+	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && unroute
+	sleep "${AGS_BT_SETTLE_S:-1}"
+	$BTCTL --timeout 5 disconnect "$1" >/dev/null 2>&1
+	log "disconnect $1 by hand"
+	return 0
 }
 
 pair() {
@@ -204,7 +273,7 @@ pair() {
 	# the pairing with it, so the wait is kept short and the connect follows at once.
 	said="$($BTCTL --timeout "${AGS_BT_PAIR_S:-10}" pair "$1" 2>&1)"
 	answer=$?
-	log "pair $1 exit $answer: $(echo "$said" | tr '\n' ';')"
+	log "pair $1 ($($BTCTL show 2>/dev/null | grep -e Pairable -e Powered | tr -d '\t' | tr '\n' ' ')): $(echo "$said" | grep -v '^\[DEL\]' | tr '\n' ';')"
 	# bluetoothctl exits 0 either way, so BlueZ is asked what came of it.
 	if ! $BTCTL info "$1" 2>/dev/null | grep -q 'Paired: yes'; then
 		# A refused attempt is removed, or BlueZ would keep the device as if it were known.
@@ -214,10 +283,11 @@ pair() {
 		echo "btaudio: $1 did not pair. Put it in pairing mode and try again." >&2
 		return 1
 	fi
+	rm -f "$PARKED"
 	$BTCTL trust "$1" >/dev/null 2>&1 || true
 	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1)"
 	log "connect $1 exit $?: $(echo "$said" | tr '\n' ';')"
-	log "saved for $1: $(grep -h -e '^\[' -e '^Trusted' "$STORE"/*/"$1"/info 2>&1 | tr '\n' ' ')"
+	log "saved for $1: $(grep -h -e '^\[' -e '^Trusted' "$STORE"/*/"$1"/info 2>&1 | tr '\n' ' '), $($BTCTL info "$1" 2>/dev/null | grep -e Paired -e Bonded -e Connected | tr -d '\t' | tr '\n' ' ')"
 	release
 	once
 }
@@ -225,6 +295,7 @@ pair() {
 forget() {
 	is_mac "$1" || { echo "btaudio: '$1' is not a device address like AA:BB:CC:DD:EE:FF" >&2; return 2; }
 	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && unroute
+	[ "$(cat "$PARKED" 2>/dev/null)" = "$1" ] && rm -f "$PARKED"
 	log "forget $1"
 	$BTCTL remove "$1"
 }
@@ -270,6 +341,9 @@ loop)
 	;;
 scan) scan ;;
 pair) pair "${2:-}" ;;
+quickpair) quickpair ;;
+connect) link "${2:-}" ;;
+disconnect) unlink "${2:-}" ;;
 forget) forget "${2:-}" ;;
 status)
 	for mac in $(paired); do echo "paired $mac"; done
@@ -281,7 +355,7 @@ status)
 	;;
 stop) stop ;;
 *)
-	echo "usage: btaudio.sh once|loop|scan|pair ADDRESS|forget ADDRESS|status|stop|sleep|wake" >&2
+	echo "usage: btaudio.sh once|loop|scan|pair ADDRESS|quickpair|connect ADDRESS|disconnect ADDRESS|forget ADDRESS|status|stop|sleep|wake" >&2
 	exit 2
 	;;
 esac

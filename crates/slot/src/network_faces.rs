@@ -133,9 +133,13 @@ impl NetworkSync {
 
     fn load_statics(&mut self, app: &mut App, compositor: &mut Compositor) {
         let mut up = |f: &UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
-        self.messages = [WIFI_OFF_MESSAGE, SCANNING_MESSAGE]
-            .map(|m| (m, up(&menu_detail_face(m))))
-            .to_vec();
+        self.messages = [
+            WIFI_OFF_MESSAGE,
+            SCANNING_MESSAGE,
+            crate::spam_menu::FORGET_HINT,
+        ]
+        .map(|m| (m, up(&menu_detail_face(m))))
+        .to_vec();
         app.set_network_icons(NetIcons {
             bars: [0, 1, 2, 3].map(|n| [false, true].map(|l| up(&net_bars_face(n, l)))),
             lock: [false, true].map(|l| up(&net_lock_face(l))),

@@ -162,10 +162,14 @@ pub enum QuickRow {
     RaStatus,
     /// Bluetooth in the in-game Settings. It opens the same page as System > Bluetooth Audio.
     PlayBluetooth,
+    /// In-game: connect or disconnect the paired headset.
+    BtLink,
+    /// In-game: search and pair the headset that is in pairing mode.
+    BtQuickPair,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 150 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 152 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -318,6 +322,8 @@ impl QuickRow {
         QuickRow::RaPassword,
         QuickRow::RaStatus,
         QuickRow::PlayBluetooth,
+        QuickRow::BtLink,
+        QuickRow::BtQuickPair,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -364,7 +370,12 @@ impl QuickRow {
         QuickRow::Achievements,
     ];
 
-    pub const BLUETOOTH: [QuickRow; 2] = [QuickRow::BtPower, QuickRow::BtHeadset];
+    pub const BLUETOOTH: [QuickRow; 4] = [
+        QuickRow::BtPower,
+        QuickRow::BtHeadset,
+        QuickRow::BtLink,
+        QuickRow::BtQuickPair,
+    ];
 
     pub const SLEEP: [QuickRow; 4] = [
         QuickRow::SleepSuspend,
@@ -611,7 +622,9 @@ impl QuickRow {
             | QuickRow::Sleep
             | QuickRow::BootLogo => &QuickRow::SYSTEM,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
-            QuickRow::BtPower | QuickRow::BtHeadset => &QuickRow::BLUETOOTH,
+            QuickRow::BtPower | QuickRow::BtHeadset | QuickRow::BtLink | QuickRow::BtQuickPair => {
+                &QuickRow::BLUETOOTH
+            }
             QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
             | QuickRow::SleepLidWake
@@ -816,6 +829,8 @@ impl QuickRow {
             QuickRow::Nickname => "Nickname",
             QuickRow::Bluetooth | QuickRow::BtPower => "Bluetooth Audio",
             QuickRow::BtHeadset => "Headsets",
+            QuickRow::BtLink => "Headset",
+            QuickRow::BtQuickPair => "Pair New Headset",
             QuickRow::PlayBluetooth => "Bluetooth",
             QuickRow::Sleep => "Sleep",
             QuickRow::SleepSuspend => "Deep Sleep",
@@ -937,6 +952,8 @@ impl QuickRow {
                 | QuickRow::ControlsInGame
                 | QuickRow::PlayControls
                 | QuickRow::PlayBluetooth
+                | QuickRow::BtLink
+                | QuickRow::BtQuickPair
                 | QuickRow::Shortcuts
                 | QuickRow::ScreenGba
                 | QuickRow::ScreenGbc
@@ -1833,8 +1850,10 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 pub type FacePair = [(TexId, u32, u32); 2];
 
 /// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
-pub const SPAM_TEXT_ROWS: [QuickRow; 4] = [
+pub const SPAM_TEXT_ROWS: [QuickRow; 6] = [
     QuickRow::BtHeadset,
+    QuickRow::BtLink,
+    QuickRow::BtQuickPair,
     QuickRow::RaUsername,
     QuickRow::RaPassword,
     QuickRow::RaStatus,
