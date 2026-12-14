@@ -33,6 +33,16 @@ HOLD="$RUN/slotbt.hold"
 # While this file exists the device is going to sleep or asleep, and the loop stays out.
 ASLEEP="$RUN/slotbt.asleep"
 
+# What happened and why, for when a headset will not pair or connect: Logs/btaudio.log.
+LOG="${AGS_BT_LOG:-$SD/Logs/btaudio.log}"
+log() {
+	if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 65536 ]; then
+		mv -f "$LOG" "$LOG.1" 2>/dev/null
+	fi
+	echo "$(cut -d' ' -f1 /proc/uptime 2>/dev/null) $*" >> "$LOG" 2>/dev/null
+	return 0
+}
+
 is_mac() {
 	case "$1" in
 	[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]) return 0 ;;
@@ -98,10 +108,12 @@ route_to() {
 		rm -f "$VOLUME"
 	fi
 	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && return 0
+	log "playing to $1, volume by $(cat "$VOLUME" 2>/dev/null || echo software)"
 	echo "$1" > "$ROUTE.tmp" && mv -f "$ROUTE.tmp" "$ROUTE"
 }
 
 unroute() {
+	[ -e "$ROUTE" ] && log "stopped playing to $(cat "$ROUTE" 2>/dev/null)"
 	rm -f "$ROUTE" "$ROUTE.tmp" "$VOLUME"
 }
 
@@ -140,6 +152,7 @@ once() {
 		return 0
 	fi
 	if ! services_up; then
+		log "the radio or its services did not start"
 		unroute
 		return 1
 	fi
@@ -165,6 +178,7 @@ scan() {
 	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
 	$BTCTL --timeout "$SCAN_S" scan on >/dev/null 2>&1
 	release
+	log "scan found: $($BTCTL devices 2>&1 | tr '\n' ';')"
 	$BTCTL devices
 }
 
@@ -172,22 +186,28 @@ pair() {
 	is_mac "$1" || { echo "btaudio: '$1' is not a device address like AA:BB:CC:DD:EE:FF" >&2; return 2; }
 	claim
 	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
-	$BTCTL --timeout 20 pair "$1"
-	# bluetoothctl can say yes or give up early, so the saved link key decides. A failed
-	# attempt is removed, or BlueZ would keep the device around as if it were known.
+	said="$($BTCTL --timeout 20 pair "$1" 2>&1)"
+	answer=$?
+	log "pair $1 exit $answer: $(echo "$said" | tr '\n' ';')"
+	# The saved link key is what makes a headset paired, so wait a moment for it.
 	tries=3
 	until paired | grep -qx "$1" || [ "$tries" -le 1 ]; do
 		tries=$((tries - 1))
 		sleep "${AGS_BT_SETTLE_S:-1}"
 	done
 	if ! paired | grep -qx "$1"; then
-		$BTCTL remove "$1" >/dev/null 2>&1
+		log "pair $1: no link key in $STORE, info holds: $(cat "$STORE"/*/"$1"/info 2>&1 | grep '^\[' | tr '\n' ' ')"
+		# A refused attempt is removed, or BlueZ would keep the device as if it were known.
+		# One that bluetoothctl called a success is left alone for the log to explain.
+		[ "$answer" -ne 0 ] && $BTCTL remove "$1" >/dev/null 2>&1
 		release
 		echo "btaudio: $1 did not pair. Put it in pairing mode and try again." >&2
 		return 1
 	fi
+	log "pair $1: link key saved"
 	$BTCTL trust "$1" >/dev/null 2>&1 || true
-	$BTCTL --timeout "$CONNECT_S" connect "$1" || true
+	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1)"
+	log "connect $1 exit $?: $(echo "$said" | tr '\n' ';')"
 	release
 	once
 }
@@ -195,6 +215,7 @@ pair() {
 forget() {
 	is_mac "$1" || { echo "btaudio: '$1' is not a device address like AA:BB:CC:DD:EE:FF" >&2; return 2; }
 	[ "$(cat "$ROUTE" 2>/dev/null)" = "$1" ] && unroute
+	log "forget $1"
 	$BTCTL remove "$1"
 }
 

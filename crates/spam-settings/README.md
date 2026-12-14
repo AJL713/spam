@@ -5,7 +5,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 
 | Where | Row | What it does | Stored in |
 | --- | --- | --- | --- |
-| System | Bluetooth Audio | Switch, paired headset and its state, Pair New Headset, Forget Headset | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
+| System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. The in-game menu has a Bluetooth switch that shows the connected headset | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, Spam, Spam Full Screen, or Custom when `Config/bootlogo.bmp` exists | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
@@ -16,8 +16,12 @@ code only forwards the new rows there.
 
 ## Things to know
 
-- **Pairing.** Put the headset in pairing mode, choose Pair New Headset and wait about
-  15 seconds. A Found row appears: left and right step through what was found, A pairs.
+- **Pairing.** Put the headset in pairing mode, open Headsets and press A on Search for
+  Headsets. After about 15 seconds the headsets found are listed: A pairs the one under
+  the pointer. A on a paired headset asks once, and a second A forgets it. With nothing
+  paired the search starts as the list opens.
+- **Bluetooth log.** `Logs/btaudio.log` on the card records every scan, pairing, connect
+  and route change with what bluetoothctl said, for when a headset will not pair.
 - **Boot logo.** Spam is the cropped wordmark as a plate on a black screen. Spam Full Screen
   fills the panel with the wordmark's background. The logo is written to the boot partition
   a moment after the picker rests, so the next power-on shows it.
@@ -50,7 +54,8 @@ code only forwards the new rows there.
 4. Bluetooth Audio: with the headset already paired, Headset shows its name. Turn the
    switch off and sound returns to the speaker within ten seconds. Turn it on and the
    headset reconnects.
-5. Forget Headset, then Pair New Headset with the headset in pairing mode. Pair it from the
-   Found row and play a game to hear it.
+5. Open Headsets, forget the headset (A twice), then Search for Headsets with the headset
+   in pairing mode. Pair it from the list and play a game to hear it. In the game, the
+   menu button shows a Bluetooth row with the headset's name.
 6. RetroAchievements: Status shows Signed In with the existing account. Change Username,
    see Restart to Apply, then set it back.

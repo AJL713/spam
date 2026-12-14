@@ -149,9 +149,6 @@ pub enum QuickRow {
     Bluetooth,
     BtPower,
     BtHeadset,
-    BtPair,
-    BtFound,
-    BtForget,
     Sleep,
     SleepSuspend,
     SleepOffAfter,
@@ -163,10 +160,12 @@ pub enum QuickRow {
     RaUsername,
     RaPassword,
     RaStatus,
+    /// The Bluetooth switch on the in-game menu.
+    PlayBluetooth,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 152 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 150 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -307,9 +306,6 @@ impl QuickRow {
         QuickRow::Bluetooth,
         QuickRow::BtPower,
         QuickRow::BtHeadset,
-        QuickRow::BtPair,
-        QuickRow::BtFound,
-        QuickRow::BtForget,
         QuickRow::Sleep,
         QuickRow::SleepSuspend,
         QuickRow::SleepOffAfter,
@@ -321,6 +317,7 @@ impl QuickRow {
         QuickRow::RaUsername,
         QuickRow::RaPassword,
         QuickRow::RaStatus,
+        QuickRow::PlayBluetooth,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -367,13 +364,7 @@ impl QuickRow {
         QuickRow::Achievements,
     ];
 
-    pub const BLUETOOTH: [QuickRow; 5] = [
-        QuickRow::BtPower,
-        QuickRow::BtHeadset,
-        QuickRow::BtForget,
-        QuickRow::BtPair,
-        QuickRow::BtFound,
-    ];
+    pub const BLUETOOTH: [QuickRow; 2] = [QuickRow::BtPower, QuickRow::BtHeadset];
 
     pub const SLEEP: [QuickRow; 4] = [
         QuickRow::SleepSuspend,
@@ -521,7 +512,7 @@ impl QuickRow {
         QuickRow::ResumePowerOn,
     ];
 
-    pub const PLAY: [QuickRow; 9] = [
+    pub const PLAY: [QuickRow; 10] = [
         QuickRow::Resume,
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
@@ -529,6 +520,7 @@ impl QuickRow {
         QuickRow::States,
         QuickRow::Screenshots,
         QuickRow::Guide,
+        QuickRow::PlayBluetooth,
         QuickRow::Settings,
         QuickRow::ExitGame,
     ];
@@ -619,11 +611,7 @@ impl QuickRow {
             | QuickRow::Sleep
             | QuickRow::BootLogo => &QuickRow::SYSTEM,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
-            QuickRow::BtPower
-            | QuickRow::BtHeadset
-            | QuickRow::BtForget
-            | QuickRow::BtPair
-            | QuickRow::BtFound => &QuickRow::BLUETOOTH,
+            QuickRow::BtPower | QuickRow::BtHeadset => &QuickRow::BLUETOOTH,
             QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
             | QuickRow::SleepLidWake
@@ -657,6 +645,7 @@ impl QuickRow {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Settings
+            | QuickRow::PlayBluetooth
             | QuickRow::ExitGame => &QuickRow::PLAY,
             QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
                 &QuickRow::SETTINGS
@@ -825,10 +814,8 @@ impl QuickRow {
             QuickRow::Server => "Gamebit",
             QuickRow::Nickname => "Nickname",
             QuickRow::Bluetooth | QuickRow::BtPower => "Bluetooth Audio",
-            QuickRow::BtHeadset => "Headset",
-            QuickRow::BtForget => "Forget Headset",
-            QuickRow::BtPair => "Pair New Headset",
-            QuickRow::BtFound => "Found",
+            QuickRow::BtHeadset => "Headsets",
+            QuickRow::PlayBluetooth => "Bluetooth",
             QuickRow::Sleep => "Sleep",
             QuickRow::SleepSuspend => "Deep Sleep",
             QuickRow::SleepOffAfter => "Power Off After",
@@ -965,9 +952,7 @@ impl QuickRow {
                 | QuickRow::RommPair
                 | QuickRow::RommDisconnect
                 | QuickRow::Bluetooth
-                | QuickRow::BtForget
-                | QuickRow::BtPair
-                | QuickRow::BtFound
+                | QuickRow::BtHeadset
                 | QuickRow::Sleep
                 | QuickRow::Achievements
                 | QuickRow::RaUsername
@@ -1846,10 +1831,9 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 pub type FacePair = [(TexId, u32, u32); 2];
 
 /// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
-pub const SPAM_TEXT_ROWS: [QuickRow; 6] = [
+pub const SPAM_TEXT_ROWS: [QuickRow; 5] = [
     QuickRow::BtHeadset,
-    QuickRow::BtPair,
-    QuickRow::BtFound,
+    QuickRow::PlayBluetooth,
     QuickRow::RaUsername,
     QuickRow::RaPassword,
     QuickRow::RaStatus,

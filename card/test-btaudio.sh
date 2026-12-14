@@ -79,7 +79,7 @@ bt() {
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
 		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 \
-		AGS_SPAM_CONF="$TMP/spam.conf" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
+		AGS_SPAM_CONF="$TMP/spam.conf" AGS_BT_LOG="$TMP/btaudio.log" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
 		sh "$SCRIPT" "$@"
 }
 
@@ -140,7 +140,12 @@ bt once || fail "once after a failed pairing exited $?"
 [ ! -e "$TMP/bluetoothctl.log" ] || fail "tried to reconnect a headset that never paired"
 [ ! -e "$TMP/run/slotbt.hold" ] || fail "a headset that never paired held the radio"
 bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded without a saved link key"
+grep -q "remove $MAC" "$TMP/bluetoothctl.log" && fail "removed a pairing that bluetoothctl called a success"
+grep -q "no link key" "$TMP/btaudio.log" || fail "a pairing without a key was not logged"
+make_fake bluetoothctl 'case "$1" in --timeout) echo "Failed to pair: org.bluez.Error.AuthenticationRejected"; exit 1;; esac'
+bt pair "$MAC" >/dev/null 2>&1 && fail "pair succeeded although it was refused"
 grep -q "remove $MAC" "$TMP/bluetoothctl.log" || fail "a failed pairing was not removed"
+grep -q "AuthenticationRejected" "$TMP/btaudio.log" || fail "the reason a pairing failed was not logged"
 grep -q "trust $MAC" "$TMP/bluetoothctl.log" && fail "trusted a headset that did not pair"
 [ ! -e "$TMP/run/slotbt.busy" ] || fail "a failed pairing left the busy flag"
 bt status | grep -q paired && fail "status lists a headset that never paired"

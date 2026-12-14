@@ -447,6 +447,10 @@ pub enum Phase {
     NetworkScan {
         pick: crate::networks::NetPick,
     },
+    /// spam's list of Bluetooth headsets, drawn like the Wi-Fi network list.
+    Headsets {
+        at: usize,
+    },
     NetworkPage {
         ssid: String,
         row: usize,
@@ -494,6 +498,7 @@ pub struct NetLegends {
     pub retry: [(TexId, u32); 2],
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
+    pub pair: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -2967,10 +2972,8 @@ impl App {
             QuickRow::Romm
             | QuickRow::Bluetooth
             | QuickRow::BtPower
+            | QuickRow::PlayBluetooth
             | QuickRow::BtHeadset
-            | QuickRow::BtPair
-            | QuickRow::BtFound
-            | QuickRow::BtForget
             | QuickRow::Sleep
             | QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
@@ -6340,6 +6343,7 @@ impl App {
             Phase::Networks { .. } => self.networks_input(action),
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
+            Phase::Headsets { at } => self.headsets_input(at, action),
             Phase::RommPair => self.pair_input(action),
             _ => {}
         }
@@ -6484,6 +6488,7 @@ impl App {
             QuickRow::Screenshots => self.open_shots(),
             QuickRow::Guide => self.open_guide(),
             QuickRow::ExitGame => self.eject(),
+            QuickRow::PlayBluetooth => self.change_setting(row, true),
             _ => {
                 if let Some(child) = row.child() {
                     let first = child.shown(&self.in_game_hidden()).first().copied();
@@ -6594,11 +6599,12 @@ impl App {
                     self.phase = Phase::QuickMenu { row };
                 }
             }
+            QuickRow::BtHeadset => {
+                self.spam.open_headsets();
+                self.phase = Phase::Headsets { at: 0 };
+            }
             QuickRow::BtPower
-            | QuickRow::BtHeadset
-            | QuickRow::BtPair
-            | QuickRow::BtFound
-            | QuickRow::BtForget
+            | QuickRow::PlayBluetooth
             | QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
             | QuickRow::SleepLidWake
@@ -6774,8 +6780,9 @@ impl App {
     }
 
     fn tick_spam(&mut self) {
-        let page_open =
-            matches!(self.phase, Phase::QuickMenu { row } if row.page() == QuickRow::BLUETOOTH);
+        let page_open = self.in_game_menu.is_some()
+            || matches!(self.phase, Phase::Headsets { .. })
+            || matches!(self.phase, Phase::QuickMenu { row } if row.page() == QuickRow::BLUETOOTH);
         self.spam.tick(self.clock, page_open);
         self.keep_quick_row_shown();
     }
@@ -7132,10 +7139,8 @@ impl App {
             | QuickRow::Nickname
             | QuickRow::Bluetooth
             | QuickRow::BtPower
+            | QuickRow::PlayBluetooth
             | QuickRow::BtHeadset
-            | QuickRow::BtPair
-            | QuickRow::BtFound
-            | QuickRow::BtForget
             | QuickRow::Sleep
             | QuickRow::SleepSuspend
             | QuickRow::SleepOffAfter
@@ -8441,6 +8446,7 @@ impl App {
                 | Phase::Networks { .. }
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
+                | Phase::Headsets { .. }
                 | Phase::RommPair
                 | Phase::Polaroids { .. }
                 | Phase::SetClock { .. }
@@ -8724,7 +8730,10 @@ impl App {
                 self.draw_menu_footer(out);
                 return;
             }
-            Phase::Networks { .. } | Phase::NetworkScan { .. } | Phase::NetworkPage { .. } => {
+            Phase::Networks { .. }
+            | Phase::NetworkScan { .. }
+            | Phase::NetworkPage { .. }
+            | Phase::Headsets { .. } => {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -13848,6 +13857,27 @@ impl App {
         };
     }
 
+    /// The Headsets list: up and down move, A acts on the row, B goes back.
+    fn headsets_input(&mut self, at: usize, action: Action) {
+        let n = self.spam.headset_rows().len();
+        let at = at.min(n - 1);
+        let to = match action {
+            Action::GbaDown(Btn::Up) => (at + n - 1) % n,
+            Action::GbaDown(Btn::Down) => (at + 1) % n,
+            Action::GbaDown(Btn::A) => return self.spam.headset_press(at),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                self.spam.headset_left();
+                self.phase = Phase::QuickMenu {
+                    row: QuickRow::BtHeadset,
+                };
+                return;
+            }
+            _ => return,
+        };
+        self.spam.headset_left();
+        self.phase = Phase::Headsets { at: to };
+    }
+
     fn network_scan_input(&mut self, action: Action) {
         use crate::networks::NetPick;
         let rows = crate::networks::scan_rows(self.wifi());
@@ -14467,6 +14497,7 @@ impl App {
                     message: None,
                 })
             }
+            Phase::Headsets { at } => Some(self.spam.headset_screen(*at)),
             _ => None,
         }
     }
@@ -14499,6 +14530,7 @@ impl App {
                     PageRow::Forget => Some("Forget"),
                 }
             }
+            Phase::Headsets { at } => self.spam.headset_action(*at),
             _ => None,
         }
     }
@@ -14593,6 +14625,7 @@ impl App {
             Some("Connect") => net.map(|n| n.connect[light as usize]),
             Some("Disconnect") => net.map(|n| n.disconnect[light as usize]),
             Some("Forget") => net.map(|n| n.forget[light as usize]),
+            Some("Pair") => net.map(|n| n.pair[light as usize]),
             _ => None,
         };
         if let Some(right) = right {

@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::networks::{Line, NetScreen};
 use slot_achievements::{Account, SyncStatus};
 use slot_ui::{QuickRow, QuickValue, SPAM_TEXT_ROWS};
 use spam_settings::{Bluetooth, BootLogo, BtEvent, BtView, Headset, PowerConf};
@@ -32,11 +33,13 @@ pub struct SpamMenu {
     logo_due: Option<f64>,
     bluetooth: Option<Bluetooth>,
     bt: BtView,
-    /// Which paired headset the Headset row shows.
-    headset: usize,
+    /// Headsets the last search found that are not paired yet.
     found: Vec<Headset>,
-    found_at: usize,
     bt_note: &'static str,
+    /// The headset being paired, shown as such in the list.
+    pairing: Option<String>,
+    /// The paired headset whose row was pressed once. A second press forgets it.
+    forgetting: Option<String>,
     refreshed: f64,
     account: Account,
     /// The account changed since slot started, so the running service is out of date.
@@ -53,10 +56,10 @@ impl Default for SpamMenu {
             logo_due: None,
             bluetooth: None,
             bt: BtView::default(),
-            headset: 0,
             found: Vec::new(),
-            found_at: 0,
             bt_note: "",
+            pairing: None,
+            forgetting: None,
             refreshed: 0.0,
             account: Account::default(),
             account_changed: false,
@@ -74,6 +77,17 @@ fn shortened(name: &str) -> String {
         false => name.to_string(),
     }
 }
+
+/// A row of the Headsets list: paired headsets first, then what a search found, then the
+/// row that starts a search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeadsetRow {
+    Paired(Headset),
+    Found(Headset),
+    Search,
+}
+
+pub const SEARCH_LABEL: &str = "Search for Headsets";
 
 fn stepped(at: usize, len: usize, right: bool) -> usize {
     match (len, right) {
@@ -106,7 +120,11 @@ impl SpamMenu {
         .contains(&row.page())
             || matches!(
                 row,
-                QuickRow::Bluetooth | QuickRow::Sleep | QuickRow::BootLogo | QuickRow::Achievements
+                QuickRow::Bluetooth
+                    | QuickRow::Sleep
+                    | QuickRow::BootLogo
+                    | QuickRow::Achievements
+                    | QuickRow::PlayBluetooth
             )
     }
 
@@ -137,23 +155,105 @@ impl SpamMenu {
         })
     }
 
-    fn headset(&self) -> Option<&Headset> {
-        self.bt.paired.get(self.headset)
+    pub fn headset_rows(&self) -> Vec<HeadsetRow> {
+        let paired = self.bt.paired.iter().cloned().map(HeadsetRow::Paired);
+        let found = self.found.iter().cloned().map(HeadsetRow::Found);
+        paired.chain(found).chain([HeadsetRow::Search]).collect()
+    }
+
+    fn busy(&self) -> bool {
+        self.bluetooth.as_ref().is_some_and(Bluetooth::busy)
+    }
+
+    /// The Headsets list, in the shape of slot's Wi-Fi network list.
+    pub fn headset_screen(&self, at: usize) -> NetScreen {
+        let rows = self.headset_rows();
+        let value = |row: &HeadsetRow| match row {
+            HeadsetRow::Paired(h) if self.forgetting.as_deref() == Some(&h.mac) => {
+                Some("Forget? Press A")
+            }
+            HeadsetRow::Paired(h) if self.bt.connected.as_deref() == Some(&h.mac) => {
+                Some("Connected")
+            }
+            HeadsetRow::Paired(_) => Some("Not Connected"),
+            HeadsetRow::Found(h) if self.pairing.as_deref() == Some(&h.mac) => Some("Pairing..."),
+            HeadsetRow::Found(_) => None,
+            HeadsetRow::Search => Some(self.bt_note).filter(|note| !note.is_empty()),
+        };
+        NetScreen {
+            selected: at.min(rows.len() - 1),
+            lines: rows
+                .iter()
+                .map(|row| Line {
+                    label: match row {
+                        HeadsetRow::Paired(h) | HeadsetRow::Found(h) => h.name.clone(),
+                        HeadsetRow::Search => SEARCH_LABEL.to_string(),
+                    },
+                    value: value(row).map(str::to_string),
+                    lock: false,
+                    bars: None,
+                })
+                .collect(),
+            message: None,
+        }
+    }
+
+    /// What A does on a row of the list, for the legend. Nothing while the radio is busy.
+    pub fn headset_action(&self, at: usize) -> Option<&'static str> {
+        if self.busy() {
+            return None;
+        }
+        let rows = self.headset_rows();
+        Some(match rows.get(at.min(rows.len() - 1))? {
+            HeadsetRow::Paired(_) => "Forget",
+            HeadsetRow::Found(_) => "Pair",
+            HeadsetRow::Search => "Scan",
+        })
+    }
+
+    /// The list opens. With nothing paired there is only one thing to do, so it starts.
+    pub fn open_headsets(&mut self) {
+        self.refresh_bluetooth();
+        self.forgetting = None;
+        if self.bt.paired.is_empty() && self.found.is_empty() {
+            self.scan();
+        }
+    }
+
+    /// The pointer moved or the list closed, so a half-given Forget is dropped.
+    pub fn headset_left(&mut self) {
+        self.forgetting = None;
+    }
+
+    /// A on a row of the list.
+    pub fn headset_press(&mut self, at: usize) {
+        let rows = self.headset_rows();
+        match rows.get(at.min(rows.len() - 1)) {
+            Some(HeadsetRow::Paired(h)) if self.forgetting.as_deref() == Some(&h.mac) => {
+                self.forget(&h.mac);
+            }
+            Some(HeadsetRow::Paired(h)) if !self.busy() => self.forgetting = Some(h.mac.clone()),
+            Some(HeadsetRow::Found(h)) => self.pair(&h.mac),
+            Some(HeadsetRow::Search) => self.scan(),
+            _ => {}
+        }
     }
 
     fn text(&self, row: QuickRow) -> String {
         match row {
-            QuickRow::BtHeadset => match self.headset() {
-                None => "None Paired".to_string(),
-                Some(h) if self.bt.connected.as_deref() == Some(&h.mac) => shortened(&h.name),
-                Some(h) => format!("{} (Not Connected)", shortened(&h.name)),
-            },
-            QuickRow::BtPair => self.bt_note.to_string(),
-            QuickRow::BtFound => self
-                .found
-                .get(self.found_at)
-                .map(|h| shortened(&h.name))
-                .unwrap_or_default(),
+            QuickRow::PlayBluetooth if !self.bt.enabled => "Off".to_string(),
+            QuickRow::BtHeadset | QuickRow::PlayBluetooth => {
+                let connected = self
+                    .bt
+                    .paired
+                    .iter()
+                    .find(|h| self.bt.connected.as_deref() == Some(&h.mac));
+                match (connected, self.bt.paired.is_empty()) {
+                    (Some(h), _) => shortened(&h.name),
+                    (None, true) => "None Paired".to_string(),
+                    (None, false) => "Not Connected".to_string(),
+                }
+            }
             QuickRow::RaUsername if self.account.username.is_empty() => "Not Set".to_string(),
             QuickRow::RaUsername => shortened(&self.account.username),
             QuickRow::RaPassword => match self.account.has_secret {
@@ -185,13 +285,7 @@ impl SpamMenu {
 
     pub fn hide(&self, hidden: &mut Vec<QuickRow>) {
         if !self.bt.enabled {
-            hidden.extend([QuickRow::BtHeadset, QuickRow::BtPair]);
-        }
-        if !self.bt.enabled || self.bt.paired.is_empty() {
-            hidden.push(QuickRow::BtForget);
-        }
-        if !self.bt.enabled || self.found.is_empty() {
-            hidden.push(QuickRow::BtFound);
+            hidden.push(QuickRow::BtHeadset);
         }
         if !self.power.suspend {
             hidden.push(QuickRow::SleepLidWake);
@@ -212,7 +306,9 @@ impl SpamMenu {
     fn refresh_bluetooth(&mut self) {
         if let Some(bluetooth) = &self.bluetooth {
             self.bt = bluetooth.view();
-            self.headset = self.headset.min(self.bt.paired.len().saturating_sub(1));
+            // A headset that paired some other way is no longer one to pair.
+            let paired = &self.bt.paired;
+            self.found.retain(|f| paired.iter().all(|p| p.mac != f.mac));
         }
     }
 
@@ -227,13 +323,7 @@ impl SpamMenu {
     /// Left or right on a row. Rows that only open ignore it.
     pub fn step(&mut self, row: QuickRow, right: bool, now: f64) {
         match row {
-            QuickRow::BtPower => self.set_bluetooth(!self.bt.enabled),
-            QuickRow::BtHeadset => {
-                self.headset = stepped(self.headset, self.bt.paired.len(), right);
-            }
-            QuickRow::BtFound => {
-                self.found_at = stepped(self.found_at, self.found.len(), right);
-            }
+            QuickRow::BtPower | QuickRow::PlayBluetooth => self.set_bluetooth(!self.bt.enabled),
             QuickRow::SleepSuspend => {
                 self.power.suspend = !self.power.suspend;
                 self.save_power();
@@ -269,13 +359,11 @@ impl SpamMenu {
     pub fn open(&mut self, row: QuickRow, now: f64) -> Option<Entry> {
         match row {
             QuickRow::BtPower
+            | QuickRow::PlayBluetooth
             | QuickRow::SleepSuspend
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
             | QuickRow::RaEnabled => self.step(row, true, now),
-            QuickRow::BtPair => self.scan(),
-            QuickRow::BtFound => self.pair(),
-            QuickRow::BtForget => self.forget(),
             QuickRow::RaUsername => return Some(Entry::Username),
             QuickRow::RaPassword => return Some(Entry::Password),
             _ => {}
@@ -322,29 +410,22 @@ impl SpamMenu {
     fn scan(&mut self) {
         if self.bluetooth.as_ref().is_some_and(|b| b.scan()) {
             self.found.clear();
-            self.found_at = 0;
+            self.forgetting = None;
             self.bt_note = "Searching...";
         }
     }
 
-    fn pair(&mut self) {
-        let Some(found) = self.found.get(self.found_at) else {
-            return;
-        };
-        if self.bluetooth.as_ref().is_some_and(|b| b.pair(&found.mac)) {
-            self.bt_note = "Pairing...";
+    fn pair(&mut self, mac: &str) {
+        if self.bluetooth.as_ref().is_some_and(|b| b.pair(mac)) {
+            self.pairing = Some(mac.to_string());
+            self.forgetting = None;
+            self.bt_note = "";
         }
     }
 
-    fn forget(&mut self) {
-        let Some(headset) = self.headset() else {
-            return;
-        };
-        if self
-            .bluetooth
-            .as_ref()
-            .is_some_and(|b| b.forget(&headset.mac))
-        {
+    fn forget(&mut self, mac: &str) {
+        if self.bluetooth.as_ref().is_some_and(|b| b.forget(mac)) {
+            self.forgetting = None;
             self.bt_note = "";
         }
     }
@@ -374,14 +455,16 @@ impl SpamMenu {
                         false => "",
                     };
                     self.found = found;
-                    self.found_at = 0;
                 }
                 BtEvent::ScanFailed => self.bt_note = "Search Failed",
                 BtEvent::Paired(true) => {
-                    self.found.clear();
-                    self.bt_note = "Paired";
+                    self.pairing = None;
+                    self.bt_note = "";
                 }
-                BtEvent::Paired(false) => self.bt_note = "Pairing Failed",
+                BtEvent::Paired(false) => {
+                    self.pairing = None;
+                    self.bt_note = "Pairing Failed";
+                }
                 BtEvent::Forgot(_) => {}
             }
             self.refresh_bluetooth();
@@ -443,7 +526,7 @@ mod tests {
     #[test]
     fn every_spam_row_is_owned_and_no_slot_row_is() {
         let owned = QuickRow::ALL.into_iter().filter(|r| SpamMenu::owns(*r));
-        assert_eq!(owned.count(), 17);
+        assert_eq!(owned.count(), 15);
         for row in [QuickRow::Wifi, QuickRow::LidOff, QuickRow::Romm] {
             assert!(!SpamMenu::owns(row), "{row:?}");
         }
@@ -519,42 +602,152 @@ mod tests {
         assert_eq!(text(&next, QuickRow::RaStatus), "Signed In");
     }
 
-    #[test]
-    fn bluetooth_rows_follow_the_switch_and_the_pairings() {
-        let card = card();
-        let mut menu = SpamMenu::load(card.path());
+    fn bluetooth_menu(card: &Path) -> SpamMenu {
+        let mut menu = SpamMenu::load(card);
         menu.bluetooth = Some(Bluetooth::at(
-            card.path(),
-            &card.path().join("store"),
-            &card.path().join("route"),
+            card,
+            &card.join("store"),
+            &card.join("route"),
         ));
         menu.refresh();
-        assert_eq!(menu.value(QuickRow::Bluetooth), Some(QuickValue::On));
-        assert_eq!(menu.text(QuickRow::BtHeadset), "None Paired");
-        assert!(hidden(&menu).contains(&QuickRow::BtForget));
-        assert!(hidden(&menu).contains(&QuickRow::BtFound));
-        let device = card
-            .path()
-            .join("store/00:11:22:33:44:55/AA:BB:CC:00:11:22");
+        menu
+    }
+
+    fn pair_on_disk(card: &Path, mac: &str, name: &str) {
+        let device = card.join("store/00:11:22:33:44:55").join(mac);
         std::fs::create_dir_all(&device).unwrap();
         std::fs::write(
             device.join("info"),
-            "[General]\nName=A Very Long Headset Name\n\n[LinkKey]\nKey=00\n",
+            format!("[General]\nName={name}\n\n[LinkKey]\nKey=00\n"),
         )
         .unwrap();
+    }
+
+    fn labels(menu: &SpamMenu) -> Vec<(String, Option<String>)> {
+        let screen = menu.headset_screen(0);
+        screen
+            .lines
+            .into_iter()
+            .map(|line| (line.label, line.value))
+            .collect()
+    }
+
+    /// Ticks until the script's answer has arrived and the radio is free again.
+    fn settle(menu: &mut SpamMenu) {
+        let start = std::time::Instant::now();
+        while menu.busy() || menu.bt_note == "Searching..." || menu.pairing.is_some() {
+            assert!(start.elapsed().as_secs() < 10, "the script never answered");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            menu.tick(0.0, true);
+        }
+    }
+
+    #[test]
+    fn bluetooth_rows_follow_the_switch_and_the_pairings() {
+        let card = card();
+        let mut menu = bluetooth_menu(card.path());
+        assert_eq!(menu.value(QuickRow::Bluetooth), Some(QuickValue::On));
+        assert_eq!(menu.text(QuickRow::BtHeadset), "None Paired");
+        assert_eq!(menu.text(QuickRow::PlayBluetooth), "None Paired");
+        pair_on_disk(card.path(), "AA:BB:CC:00:11:22", "A Very Long Headset Name");
         menu.tick(5000.0, true);
-        assert_eq!(
-            menu.text(QuickRow::BtHeadset),
-            "A Very Long H... (Not Connected)"
-        );
+        assert_eq!(menu.text(QuickRow::BtHeadset), "Not Connected");
         std::fs::write(card.path().join("route"), "AA:BB:CC:00:11:22\n").unwrap();
         menu.tick(7000.0, true);
         assert_eq!(menu.text(QuickRow::BtHeadset), "A Very Long H...");
-        assert!(!hidden(&menu).contains(&QuickRow::BtForget));
-        menu.step(QuickRow::BtPower, true, 0.0);
+        assert_eq!(menu.text(QuickRow::PlayBluetooth), "A Very Long H...");
+        assert!(!hidden(&menu).contains(&QuickRow::BtHeadset));
+        // The in-game row is the same switch.
+        menu.step(QuickRow::PlayBluetooth, true, 0.0);
         assert_eq!(menu.value(QuickRow::BtPower), Some(QuickValue::Off));
-        for row in [QuickRow::BtHeadset, QuickRow::BtPair, QuickRow::BtForget] {
-            assert!(hidden(&menu).contains(&row), "{row:?}");
-        }
+        assert_eq!(menu.text(QuickRow::PlayBluetooth), "Off");
+        assert!(hidden(&menu).contains(&QuickRow::BtHeadset));
+        assert!(!hidden(&menu).contains(&QuickRow::PlayBluetooth));
+    }
+
+    #[test]
+    fn the_headset_list_shows_paired_then_found_then_search() {
+        let card = card();
+        std::fs::create_dir_all(card.path().join("System")).unwrap();
+        std::fs::write(
+            card.path().join("System/btaudio.sh"),
+            "case \"$1\" in\n\
+             scan) echo 'Device 11:22:33:44:55:66 Buds'; echo 'Device 22:22:33:44:55:66 Cans';;\n\
+             pair) exit 1;;\nesac\n",
+        )
+        .unwrap();
+        pair_on_disk(card.path(), "AA:BB:CC:00:11:22", "AirPods Pro");
+        std::fs::write(card.path().join("route"), "AA:BB:CC:00:11:22\n").unwrap();
+        let mut menu = bluetooth_menu(card.path());
+        menu.open_headsets();
+        assert_eq!(
+            labels(&menu),
+            [
+                ("AirPods Pro".to_string(), Some("Connected".to_string())),
+                (SEARCH_LABEL.to_string(), None),
+            ]
+        );
+        assert_eq!(menu.headset_action(0), Some("Forget"));
+        assert_eq!(menu.headset_action(1), Some("Scan"));
+
+        menu.headset_press(1);
+        assert_eq!(labels(&menu)[1].1.as_deref(), Some("Searching..."));
+        assert_eq!(menu.headset_action(1), None);
+        settle(&mut menu);
+        assert_eq!(
+            labels(&menu)
+                .iter()
+                .map(|l| l.0.as_str())
+                .collect::<Vec<_>>(),
+            ["AirPods Pro", "Buds", "Cans", SEARCH_LABEL]
+        );
+        assert_eq!(menu.headset_action(2), Some("Pair"));
+        // A pointer past the end rests on the last row.
+        assert_eq!(menu.headset_screen(9).selected, 3);
+
+        menu.headset_press(2);
+        assert_eq!(labels(&menu)[2].1.as_deref(), Some("Pairing..."));
+        settle(&mut menu);
+        assert_eq!(labels(&menu)[3].1.as_deref(), Some("Pairing Failed"));
+        assert_eq!(labels(&menu)[2].1, None);
+    }
+
+    #[test]
+    fn forgetting_a_headset_takes_two_presses() {
+        let card = card();
+        std::fs::create_dir_all(card.path().join("System")).unwrap();
+        let log = card.path().join("forgot");
+        std::fs::write(
+            card.path().join("System/btaudio.sh"),
+            format!("[ \"$1\" = forget ] && echo \"$2\" > '{}'\n", log.display()),
+        )
+        .unwrap();
+        pair_on_disk(card.path(), "AA:BB:CC:00:11:22", "AirPods Pro");
+        let mut menu = bluetooth_menu(card.path());
+        menu.open_headsets();
+        menu.headset_press(0);
+        assert_eq!(labels(&menu)[0].1.as_deref(), Some("Forget? Press A"));
+        menu.headset_left();
+        assert_eq!(labels(&menu)[0].1.as_deref(), Some("Not Connected"));
+        assert!(!log.exists());
+        menu.headset_press(0);
+        menu.headset_press(0);
+        settle(&mut menu);
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap().trim(),
+            "AA:BB:CC:00:11:22"
+        );
+    }
+
+    #[test]
+    fn an_empty_list_starts_searching_as_it_opens() {
+        let card = card();
+        std::fs::create_dir_all(card.path().join("System")).unwrap();
+        std::fs::write(card.path().join("System/btaudio.sh"), "exit 0\n").unwrap();
+        let mut menu = bluetooth_menu(card.path());
+        menu.open_headsets();
+        assert_eq!(labels(&menu)[0].1.as_deref(), Some("Searching..."));
+        settle(&mut menu);
+        assert_eq!(labels(&menu)[0].1.as_deref(), Some("None Found"));
     }
 }
