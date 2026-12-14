@@ -178,7 +178,19 @@ once() {
 scan() {
 	claim
 	services_up || { release; echo "btaudio: the radio did not start" >&2; return 1; }
-	$BTCTL --timeout "$SCAN_S" scan on >/dev/null 2>&1
+	# Classic Bluetooth only. A headset such as AirPods also beacons over Low Energy, and
+	# BlueZ pairs over whichever side it saw last: a Low Energy pairing carries no audio and
+	# is dropped when the link goes. Devices seen earlier are forgotten first so that none
+	# keeps a Low Energy sighting.
+	for mac in $($BTCTL devices 2>/dev/null | sed -n 's/^Device \([0-9A-F:]*\) .*/\1/p'); do
+		paired | grep -qx "$mac" || $BTCTL remove "$mac" >/dev/null 2>&1
+	done
+	(
+		sleep "${AGS_BT_SETTLE_S:-1}"
+		printf 'menu scan\ntransport bredr\nback\nscan on\n'
+		sleep "$SCAN_S"
+		printf 'scan off\nquit\n'
+	) | $BTCTL >/dev/null 2>&1
 	release
 	log "scan found: $($BTCTL devices 2>&1 | tr '\n' ';')"
 	$BTCTL devices

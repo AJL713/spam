@@ -157,6 +157,18 @@ wait "$!" 2>/dev/null || true
 bt once || fail "once after a pairing died exited $?"
 grep -q "connect $MAC" "$TMP/bluetoothctl.log" || fail "a stale busy flag parked the loop"
 
+# A search is classic Bluetooth only, and starts from a clean list so that no device keeps
+# a Low Energy sighting. Paired headsets are kept.
+reset yes yes yes
+make_fake bluetoothctl 'case "${1:-}" in "") cat >> "'"$TMP"'/btctl.stdin";; devices) echo "Device '"$MAC"' Buds"; echo "Device 11:22:33:44:55:66 Stale";; info) echo "	Connected: yes";; esac'
+AGS_BT_SCAN_S=0 bt scan > "$TMP/scan.out" || fail "scan exited $?"
+grep -qx 'transport bredr' "$TMP/btctl.stdin" || fail "the search was not limited to classic Bluetooth"
+grep -qx 'scan on' "$TMP/btctl.stdin" || fail "the search did not start"
+grep -q "remove 11:22:33:44:55:66" "$TMP/bluetoothctl.log" || fail "a stale device was kept before the search"
+grep -q "remove $MAC" "$TMP/bluetoothctl.log" && fail "the search removed a paired headset"
+grep -q "Device $MAC Buds" "$TMP/scan.out" || fail "scan did not list what it found"
+[ ! -e "$TMP/run/slotbt.busy" ] || fail "scan left the busy flag"
+
 # Volume: BlueALSA is asked to leave volume to the headset, and the volume file says
 # whether this headset takes it.
 reset yes yes yes
