@@ -384,7 +384,9 @@ impl Playback {
                 None => {}
             }
             self.follow_volume(ring);
-            let hold = silence.hear(&buf, span) || ring.awake();
+            // A headset takes about a second to start playing, which swallows a menu click,
+            // so its stream stays open through silence, as it does for a plugged jack.
+            let hold = silence.hear(&buf, span) || ring.awake() || self.bt.headset().is_some();
             let rerouted = self.follow_jack && route.changed();
             if rerouted && self.pcm.is_some() {
                 self.release();

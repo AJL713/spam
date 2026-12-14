@@ -8855,7 +8855,7 @@ impl App {
                 wallpaper: None,
                 networks: None,
                 romm: [None; 4],
-                spam: [None; slot_ui::SPAM_TEXT_ROWS.len()],
+                spam: self.quick_spam_faces,
                 kid_shelf: None,
                 nickname: None,
                 faces: self.quick_menu_faces.as_ref(),

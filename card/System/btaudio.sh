@@ -46,6 +46,19 @@ log() {
 	return 0
 }
 
+# Writes what the adapter and the pairing store look like, for a pairing that goes missing:
+# the adapter's address (a pairing belongs to one address), whether it is pairable, where
+# the store lives, and which sections each saved device has.
+snapshot() {
+	log "snapshot $1: adapter $($BTCTL show 2>/dev/null | grep -e Controller -e Powered -e Pairable | tr -d '\t' | tr '\n' ';')"
+	log "snapshot $1: store $(grep -e ' /var ' -e ' /var/lib' -e ' /data ' /proc/mounts 2>/dev/null | cut -d' ' -f1-4 | tr '\n' ';') $(ls -ld "$STORE" /data/bluetooth 2>&1 | tr '\n' ';')"
+	for f in "$STORE"/*/*/info; do
+		[ -f "$f" ] || continue
+		log "snapshot $1: $f $(grep -e '^\[' -e '^Trusted' -e '^Name' "$f" 2>/dev/null | tr '\n' ' ')"
+	done
+	return 0
+}
+
 is_mac() {
 	case "$1" in
 	[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]:[0-9A-F][0-9A-F]) return 0 ;;
@@ -288,6 +301,7 @@ pair() {
 	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1)"
 	log "connect $1 exit $?: $(echo "$said" | tr '\n' ';')"
 	log "saved for $1: $(grep -h -e '^\[' -e '^Trusted' "$STORE"/*/"$1"/info 2>&1 | tr '\n' ' '), $($BTCTL info "$1" 2>/dev/null | grep -e Paired -e Bonded -e Connected | tr -d '\t' | tr '\n' ' ')"
+	snapshot "after pairing"
 	release
 	once
 }
@@ -327,6 +341,7 @@ nap() {
 wake() {
 	rm -f "$ASLEEP"
 	once
+	snapshot "after wake"
 }
 
 case "${1:-}" in
@@ -334,6 +349,8 @@ once) once ;;
 sleep) nap ;;
 wake) wake ;;
 loop)
+	once
+	snapshot "at start"
 	while :; do
 		once
 		sleep "$EVERY"

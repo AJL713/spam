@@ -2689,7 +2689,7 @@ fn sync_quick_spam(
     compositor: &mut Compositor,
     state: &mut [QuickClock; slot_ui::SPAM_TEXT_ROWS.len()],
 ) {
-    if app.quick_menu().is_none() {
+    if app.quick_menu().is_none() && app.in_game_menu().is_none() {
         return;
     }
     let texts = app.spam_texts();
