@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 use crate::library;
 use crate::storage::{self, Game, Unlock};
 
+/// RetroAchievements sends its notices to the player, such as "Warning: Unknown Emulator",
+/// as achievements with ids from here up. They are not part of any game's set.
+const NOTICE_IDS: u32 = 101_000_000;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Earned {
     /// Earned on this device and not yet sent to RetroAchievements.
@@ -85,7 +89,7 @@ pub fn progress(root: &Path) -> Progress {
         let mut entries: Vec<Entry> = game
             .achievements
             .into_iter()
-            .filter(|a| a.flags == 3)
+            .filter(|a| a.flags == 3 && a.id < NOTICE_IDS)
             .map(|a| Entry {
                 earned: match ledger.get(&a.id) {
                     Some(unlock) if !unlock.synced => Earned::Waiting,
@@ -161,7 +165,12 @@ mod tests {
             )
             .unwrap();
         };
-        cache("a", game(1, "Zelda", &[10, 11, 12, 99]), &[11]);
+        // 99 is unofficial and 101000001 is a notice from the server: neither is counted.
+        cache(
+            "a",
+            game(1, "Zelda", &[10, 11, 12, 99, 101_000_001]),
+            &[11, 101_000_001],
+        );
         cache("b", game(2, "Advance Wars", &[20]), &[]);
         // The same game under a second ROM hash, and a ROM RetroAchievements does not know.
         cache("c", game(1, "Zelda", &[10, 11, 12]), &[]);

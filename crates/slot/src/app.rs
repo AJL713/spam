@@ -518,6 +518,8 @@ pub struct NetLegends {
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
     pub pair: [(TexId, u32); 2],
+    pub show: [(TexId, u32); 2],
+    pub hide: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -7050,12 +7052,14 @@ impl App {
             Action::GbaDown(Btn::Left) => self.spam.achievement_jump(game, at, false),
             Action::GbaDown(Btn::Right) => self.spam.achievement_jump(game, at, true),
             Action::GbaDown(Btn::A) if self.spam.achievement_opens(game) => {
+                self.spam.hide_hints();
                 self.phase = Phase::Trophies {
                     game: Some(at),
                     at: 0,
                 };
                 return;
             }
+            Action::GbaDown(Btn::A) => return self.spam.toggle_hints(game),
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
                 self.phase = match game {
                     Some(game) => Phase::Trophies {
@@ -14830,7 +14834,7 @@ impl App {
                 }
             }
             Phase::Headsets { at } => self.spam.headset_action(*at),
-            Phase::Trophies { game, .. } => self.spam.achievement_opens(*game).then_some("Open"),
+            Phase::Trophies { game, at } => self.spam.achievement_action(*game, *at),
             _ => None,
         }
     }
@@ -14930,6 +14934,8 @@ impl App {
             Some("Disconnect") => net.map(|n| n.disconnect[light as usize]),
             Some("Forget") => net.map(|n| n.forget[light as usize]),
             Some("Pair") => net.map(|n| n.pair[light as usize]),
+            Some("Show") => net.map(|n| n.show[light as usize]),
+            Some("Hide") => net.map(|n| n.hide[light as usize]),
             _ => None,
         };
         if let Some(right) = right {

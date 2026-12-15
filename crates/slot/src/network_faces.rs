@@ -131,7 +131,8 @@ impl NetworkSync {
             .map(|(_, f)| *f);
         let message = match &key.2 {
             Some(text) => {
-                let face = menu_detail_face(text);
+                let room = app.canvas().w - 2.0 * slot_ui::QUICK_EDGE;
+                let face = slot_ui::menu_note_face(text, room.max(0.0) as u32);
                 self.spare.extend(self.detail.take());
                 let made = reuse(compositor, &mut self.spare, &face);
                 self.detail = Some(made.0);
@@ -182,6 +183,8 @@ impl NetworkSync {
             disconnect: word("Disconnect"),
             forget: word("Forget"),
             pair: word("Pair"),
+            show: word("Show"),
+            hide: word("Hide"),
         });
         let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
         self.forget = [menu_face("Forget"), no, yes].iter().map(&mut up).collect();

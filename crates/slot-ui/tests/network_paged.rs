@@ -71,3 +71,21 @@ fn rows_and_the_message_do_not_move_with_the_pointer_or_a_short_page() {
     assert!(message > net_paged_top(Canvas::FRAMED, paged, 5));
     assert!(message < net_paged_top(Canvas::FRAMED, paged, 6));
 }
+
+#[test]
+fn a_note_wraps_onto_two_lines_at_a_fixed_size() {
+    let short = slot_ui::menu_note_face("10 points: beat the first gym", 656);
+    let long = slot_ui::menu_note_face(
+        "25 points: complete all Machine Land stages without taking any damage or using a continue",
+        656,
+    );
+    assert_eq!((short.w, short.h), (656, slot_ui::NOTE_H));
+    assert_eq!((long.w, long.h), (656, slot_ui::NOTE_H));
+    // Rows of pixels with ink in them: the long note uses more of its height.
+    let inked = |face: &slot_ui::UndoFace| {
+        let rows = face.rgba.chunks(face.w as usize * 4);
+        rows.filter(|row| row.chunks(4).any(|px| px[3] > 0)).count()
+    };
+    assert!(inked(&short) > 0);
+    assert!(inked(&long) > inked(&short) * 3 / 2);
+}

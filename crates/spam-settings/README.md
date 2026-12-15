@@ -58,7 +58,9 @@ code only forwards the new rows there.
 
 - **View Achievements** lists every game whose achievements are downloaded to the card,
   with earned over total. A opens a game: each achievement is Earned, To Upload (earned
-  offline, not yet sent) or Locked, and the line under the list says how to earn it. It
+  offline, not yet sent) or Locked, and the note under the list gives its points. How a locked one is earned
+  can spoil the game, so it is hidden until A is pressed, for as long as that game stays
+  open. It
   reads the files on the card, so it works offline. Hold up or down to keep scrolling. Left and
   right jump to the next letter in the games list and a page at a time inside a game.
 - **Sync Before Sleep** (on by default). slot turns Wi-Fi off when the lid closes, which
