@@ -107,6 +107,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Lid Power Off",
             "Sleep",
             "Boot Logo",
+            "Boot Logo Mode",
             "Battery Display",
             "Check for Updates",
             "About"
