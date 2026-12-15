@@ -17,9 +17,9 @@ get the same build but have not been tried.
 You need a card that already runs slot on BaseOS. spam replaces slot's files on it and
 leaves your games, saves and settings alone.
 
-1. Download the build zip and unzip it. A build downloaded from GitHub Actions is a zip
-   inside a zip, so unzip twice. You end with a folder named like `spam-0b28351` that
-   holds `System`, `Config` and a few others.
+1. Download `spam-v…-h700.zip` from https://github.com/AJL713/spam/releases and unzip
+   it. You get a folder named like `spam-v0.1.0` that holds `System`, `Config` and a
+   few others. (A test build from GitHub Actions is a zip inside a zip: unzip twice.)
 2. Power the handheld off fully (see the warning above) and put its card in your
    computer. Use the card that holds your `Games` folder.
 3. Copy everything **inside** the `spam-…` folder onto the top level of the card, and
@@ -28,6 +28,13 @@ leaves your games, saves and settings alone.
 4. Eject the card safely, put it back and power on.
 
 To go back to slot, copy a slot release onto the card the same way.
+
+**Updates:** Check for Updates in Settings looks at spam's releases, never slot's. It
+needs Wi-Fi. Test builds marked "Pre-release" on GitHub are not offered there; install
+those by hand as above.
+
+**Back up first.** spam is early software. Copy `Saves` and `States` from the card to
+your computer before you install or update.
 
 ## Bluetooth headsets
 
@@ -106,6 +113,17 @@ anything. The new logo shows at the next power-on.
 upload a `.bmp`. Or copy the file to `Config/bootlogo.bmp` on the card. Then set Boot
 Logo to Custom. Use a 24-bit BMP the size of the screen (720 x 480 on the RG SP). A
 smaller image is centred on black, so its background shows as a box unless it is black.
+
+## Report a problem
+
+Open an issue at https://github.com/AJL713/spam/issues and say which build, which
+handheld and BaseOS version, and the steps that cause it. Please do not report spam
+problems to slot.
+
+The `Logs` folder on the card helps a lot. Before you attach a log, open it in a text
+editor and look through it: logs can name your Wi-Fi network and your Bluetooth
+headsets. Never attach `Config/retroachievements.toml` or `Config/wifi.conf`. They hold
+your passwords.
 
 ## Files spam adds to the card
 

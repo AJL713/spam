@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Is it a slot problem, not a spam one?
+    url: https://github.com/AJL713/spam/blob/main/USER_GUIDE.md
+    about: Please do not report spam problems to the slot project. Check the user guide first, then open an issue here.
+  - name: Security problem
+    url: https://github.com/AJL713/spam/security/advisories/new
+    about: Report it privately instead of opening a public issue.

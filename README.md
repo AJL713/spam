@@ -8,12 +8,19 @@ to the slot project.
 
 ## Status
 
-Early development, based on slot v1.16.0. Nothing has been released. Bluetooth
-headsets, RetroAchievements, deep sleep and a boot logo picker are built in and under
-test on an RG SP.
+Early testing, based on slot v1.16.0. Bluetooth headsets, RetroAchievements, deep
+sleep and a boot logo picker work on the author's Anbernic RG SP with BaseOS 1.5.5.
+Other H700 handhelds get the same build but have not been tried. Expect bugs, and
+back up your saves first.
 
-**Installing a build or using these features? Read the [user guide](USER_GUIDE.md).**
-Every build also carries it as `README.txt`.
+## Get it
+
+1. Download `spam-v…-h700.zip` from [Releases](https://github.com/AJL713/spam/releases).
+2. Follow the [user guide](USER_GUIDE.md) to copy it onto a card that already runs
+   slot. Every build also carries the guide as `README.txt`.
+
+Found a problem or have an idea? [Open an issue](https://github.com/AJL713/spam/issues/new/choose).
+Changes per version are in the [changelog](CHANGELOG.md).
 
 ## Goals
 
@@ -47,5 +54,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GPL-3.0-or-later, the same as slot. See [LICENSE](LICENSE) and [licenses/](licenses/)
-for the bundled components.
+GPL-3.0-or-later, the same as slot. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md)
+for what spam changed and who owns what, and [licenses/](licenses/) for the bundled
+components. The source for every release is this repository at the release's tag.
+
+"slot", its logo and its artwork belong to the slot project. spam uses them only where
+slot's own code and assets still show them, and does not claim them as its own.

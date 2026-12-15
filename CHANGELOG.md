@@ -1,5 +1,28 @@
 # Changelog
 
+Changes in spam. spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot);
+slot's own changelog, up to the version spam is based on, follows below.
+
+## [0.1.0](https://github.com/AJL713/spam/releases/tag/v0.1.0)
+
+The first test build. Based on slot 1.16.0, tested on the Anbernic RG SP with BaseOS 1.5.5.
+
+- Bluetooth headsets and speakers. Pair from Settings > System > Bluetooth Audio, or from the in-game menu. A paired headset reconnects by itself, and the volume buttons move the headset's own volume.
+- RetroAchievements for GB, GBC and GBA, softcore. Sign in on the handheld, earn achievements offline, see your list and your progress on the shelf.
+- Deep sleep when the lid closes, power off after a set time, and CPU scaling to save battery.
+- A boot logo picker with twenty logos, a preview, and random modes.
+- Check for Updates looks at spam's releases only. It never installs a slot release over spam.
+
+Known issues:
+
+- Only the RG SP has been tested. The other H700 handhelds get the same build, untested.
+- Swapping the card while the handheld sleeps can corrupt it. Power off fully first.
+- Bluetooth is audio only. Controllers and keyboards are not supported.
+- No hardcore mode or leaderboards, and carts do not wear slot's trophy seal.
+- Game art still comes from slot's art server.
+
+# slot changelog
+
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
 - Carts with no label art now get their title handwritten on the plastic in black or white marker.

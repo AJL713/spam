@@ -43,6 +43,26 @@ a test pattern instead of a game.
 `upstream` is the remote for `https://github.com/slot-cfw/slot`. spam merges
 from it at slot's release tags only, in a dedicated pull request.
 
+## Releasing
+
+Releases are built by GitHub, not on anyone's computer.
+
+1. Add a `## [X.Y.Z]` section at the top of `CHANGELOG.md` and merge it to `main`.
+2. Wait for the checks on `main` to go green.
+3. On GitHub: Actions > release > Run workflow, branch `main`, version `X.Y.Z`.
+   Leave "Pre-release" ticked for a test build. Untick it for a build every handheld
+   should be offered through Check for Updates.
+
+The workflow builds the card zip, checks that it carries the required source and no
+personal files, creates the tag `vX.Y.Z`, and publishes the release with the zip and
+`versions.json`.
+
+## Privacy
+
+Never commit or paste into an issue: real IP addresses, Wi-Fi names or passwords,
+RetroAchievements accounts, Bluetooth addresses of real devices, or logs you have not
+read. Tests use made-up values such as `192.168.1.42` and `AA:BB:CC:DD:EE:FF`.
+
 ## Licensing
 
 Contributions are accepted under GPL-3.0-or-later. Code copied from another
