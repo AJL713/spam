@@ -641,6 +641,8 @@ impl SpamMenu {
     pub fn step(&mut self, row: QuickRow, right: bool, now: f64) {
         match row {
             QuickRow::BtPower => self.set_bluetooth(!self.bt.enabled),
+            // Sound Output is a two-way switch like the rows around it: left, right or A.
+            QuickRow::BtLink if !self.linking => self.link(),
             QuickRow::SleepSuspend => {
                 self.power.suspend = !self.power.suspend;
                 self.save_power();

@@ -11427,7 +11427,12 @@ impl App {
     }
 
     fn power_press(&mut self) {
-        if std::mem::take(&mut self.woke_on_press) {
+        // The release of the press that woke the device can arrive without its press.
+        let just_woke = self
+            .woke_at
+            .take()
+            .is_some_and(|at| self.now().saturating_sub(at) < WAKE_PRESS_MS);
+        if std::mem::take(&mut self.woke_on_press) || just_woke {
             return;
         }
         match self.phase {

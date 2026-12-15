@@ -975,7 +975,6 @@ impl QuickRow {
                 | QuickRow::ControlsInGame
                 | QuickRow::PlayControls
                 | QuickRow::PlayBluetooth
-                | QuickRow::BtLink
                 | QuickRow::BtQuickPair
                 | QuickRow::BootLogo
                 | QuickRow::Shortcuts
