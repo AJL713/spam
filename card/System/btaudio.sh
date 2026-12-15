@@ -201,7 +201,11 @@ once() {
 		[ "$mac" = "$parked" ] && continue
 		if ! connected "$mac"; then
 			said="$($BTCTL --timeout "$CONNECT_S" connect "$mac" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
-			connected "$mac" || { log_once "reconnect $mac failed: $said"; continue; }
+			connected "$mac" || { log "reconnect $mac try $tries failed: $said $(radio)"; continue; }
+		elif ! playable "$mac"; then
+			# The headset called in: the link is up but nobody has opened the audio.
+			said="$($BTCTL --timeout "$CONNECT_S" connect "$mac" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
+			log "headset $mac called in, audio asked for: $said"
 		fi
 		if playable "$mac"; then
 			route_to "$mac"
@@ -212,6 +216,12 @@ once() {
 }
 
 # The loop runs every few seconds, so a failure that repeats is logged once.
+# One line on the radio for a failed call: whether it is up and listening for a headset
+# that calls in (PSCAN). Empty where hciconfig is missing.
+radio() {
+	${AGS_HCICONFIG:-hciconfig} hci0 2>/dev/null | grep -e 'UP' -e 'DOWN' -e 'PSCAN' | tr -d '\t' | tr '\n' ' '
+}
+
 log_once() {
 	[ "$(cat "$RUN/slotbt.said" 2>/dev/null)" = "$*" ] && return 0
 	echo "$*" > "$RUN/slotbt.said"
@@ -276,6 +286,13 @@ link() {
 		log "connect $1 by hand: $said"
 		case "$said" in
 		*InProgress* | *busy*) sleep "${AGS_BT_BUSY_S:-3}" ;;
+		*page-timeout*)
+			# No answer. A short search gives the radio the headset's timing, which
+			# a call after a restart does not have, and the call is made once more.
+			[ "$n" = 1 ] || break
+			log "radio: $(radio)"
+			{ printf 'menu scan\ntransport bredr\nback\nscan on\n'; sleep "${AGS_BT_NUDGE_S:-5}"; printf 'scan off\nquit\n'; } | $BTCTL >/dev/null 2>&1
+			;;
 		*) break ;;
 		esac
 	done
