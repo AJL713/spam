@@ -17,9 +17,10 @@ const REFRESH_MS: f64 = 1000.0;
 const LOGO_REST_MS: f64 = 1500.0;
 /// Longest name shown as a value, so it fits beside its label.
 const NAME_SHOWN: usize = 16;
-/// Rows of the achievement list drawn at once. Only these are turned into textures, so a
-/// game with two hundred achievements costs no more than one with six.
-const LIST_PAGE: usize = 6;
+/// Rows of the achievement list drawn at once, with one more line under them for the
+/// text about the row the pointer is on. Only these are turned into textures, so a game
+/// with two hundred achievements costs no more than one with five.
+const LIST_PAGE: usize = 5;
 /// Longest description shown under the list, in characters.
 const DETAIL_SHOWN: usize = 52;
 /// While a sync keeps changing the files, the list is read again at most this often.
@@ -251,6 +252,16 @@ impl SpamMenu {
         }
     }
 
+    /// How the list is laid out: a page of fixed rows, so nothing moves with the pointer.
+    pub fn achievement_paged(&self, game: Option<usize>, at: usize) -> slot_ui::NetPaged {
+        let total = self.achievement_rows(game);
+        slot_ui::NetPaged {
+            rows: LIST_PAGE,
+            at: at.min(total - 1),
+            total,
+        }
+    }
+
     /// Whether A on a row of the games list opens that game.
     pub fn achievement_opens(&self, game: Option<usize>) -> bool {
         game.is_none() && !self.progress.games.is_empty()
@@ -308,8 +319,15 @@ impl SpamMenu {
         match game.and_then(|at| self.progress.games.get(at)) {
             Some(game) => {
                 let entry = game.entries.get(at)?;
-                let text = format!("{} ({})", entry.description, entry.points);
-                Some(cut(&text, DETAIL_SHOWN))
+                let points = match entry.points {
+                    1 => "1 point".to_string(),
+                    n => format!("{n} points"),
+                };
+                // The points go first so a long description cannot push them off the line.
+                Some(match entry.description.trim() {
+                    "" => points,
+                    how => cut(&format!("{points}: {how}"), DETAIL_SHOWN),
+                })
             }
             None => {
                 let game = self.progress.games.get(at)?;
@@ -973,7 +991,7 @@ mod tests {
         );
         assert!(menu.achievement_opens(None));
 
-        // Eight achievements are two pages of six; the pointer is counted within its page.
+        // Eight achievements are two pages of five; the pointer is counted within its page.
         assert_eq!(menu.achievement_rows(Some(0)), 8);
         let first = menu.achievement_screen(Some(0), 1);
         let shown: Vec<_> = first
@@ -989,13 +1007,15 @@ mod tests {
                 ("Badge 1", "Locked")
             ]
         );
-        assert_eq!((first.lines.len(), first.selected), (6, 1));
+        assert_eq!((first.lines.len(), first.selected), (5, 1));
         let second = menu.achievement_screen(Some(0), 7);
-        assert_eq!((second.lines.len(), second.selected), (2, 1));
-        assert_eq!(second.lines[1].label, "Badge 8");
+        assert_eq!((second.lines.len(), second.selected), (3, 2));
+        assert_eq!(second.lines[2].label, "Badge 8");
+        let paged = menu.achievement_paged(Some(0), 7);
+        assert_eq!((paged.rows, paged.at, paged.total), (5, 7, 8));
         assert_eq!(
             menu.achievement_detail(Some(0), 7).as_deref(),
-            Some("Beat gym 8 (10)")
+            Some("10 points: Beat gym 8")
         );
         assert!(!menu.achievement_opens(Some(0)));
 
@@ -1045,8 +1065,8 @@ mod tests {
             [3, 3, 2, 0, 0, 0]
         );
         let page = |at, to_right| menu.achievement_jump(Some(0), at, to_right);
-        assert_eq!([page(0, true), page(6, true), page(12, true)], [6, 12, 13]);
-        assert_eq!([page(13, false), page(4, false)], [7, 0]);
+        assert_eq!([page(0, true), page(5, true), page(12, true)], [5, 10, 13]);
+        assert_eq!([page(13, false), page(4, false)], [8, 0]);
         assert_eq!(SpamMenu::default().achievement_jump(None, 0, true), 0);
     }
 

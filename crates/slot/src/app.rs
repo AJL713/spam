@@ -14779,6 +14779,10 @@ impl App {
             icons: self.net_icons,
             selected: self.network_screen().map_or(0, |s| s.selected),
             message: self.net_message,
+            paged: match self.phase {
+                Phase::Trophies { game, at } => Some(self.spam.achievement_paged(game, at)),
+                _ => None,
+            },
             pointer: self.quick_menu_faces.as_ref().map(|f| f.pointer),
             ground: self.menu_ground(),
             canvas: self.canvas(),

@@ -1,0 +1,73 @@
+//! A paged list keeps every row and its message line in the same place on every page.
+use slot_ui::{net_paged_top, Canvas, Draw, NetLine, NetPaged, NetworkList, TexId};
+
+const MESSAGE: usize = 900;
+
+fn line(n: usize) -> NetLine {
+    let face = (TexId::from_raw(n), 100, 40);
+    NetLine {
+        label: [face, face],
+        value: None,
+        lock: false,
+        bars: None,
+    }
+}
+
+/// Where each texture landed, by its id.
+fn tops(lines: &[NetLine], selected: usize, message: bool, total: usize) -> Vec<(TexId, f32)> {
+    let mut out = Vec::new();
+    NetworkList {
+        lines,
+        icons: None,
+        selected,
+        message: message.then_some((TexId::from_raw(MESSAGE), 200, 28)),
+        paged: Some(NetPaged {
+            rows: 5,
+            at: selected,
+            total,
+        }),
+        pointer: None,
+        ground: None,
+        canvas: Canvas::FRAMED,
+    }
+    .draw(&mut out);
+    out.iter()
+        .filter_map(|draw| match draw {
+            Draw::Tex { tex, y, .. } | Draw::Part { tex, y, .. } => Some((*tex, *y)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn top_of(drawn: &[(TexId, f32)], id: usize) -> Option<f32> {
+    let found = drawn.iter().find(|(tex, _)| *tex == TexId::from_raw(id));
+    found.map(|(_, y)| *y)
+}
+
+#[test]
+fn rows_and_the_message_do_not_move_with_the_pointer_or_a_short_page() {
+    let full: Vec<NetLine> = (1..=5).map(line).collect();
+    let first = tops(&full, 0, true, 12);
+    let last = tops(&full, 4, true, 12);
+    let short = tops(&full[..2], 1, true, 12);
+    let silent = tops(&full, 2, false, 12);
+    for id in 1..=5 {
+        assert_eq!(top_of(&first, id), top_of(&last, id), "row {id} moved");
+        assert_eq!(top_of(&first, id), top_of(&silent, id), "row {id} moved");
+    }
+    for id in 1..=2 {
+        assert_eq!(top_of(&first, id), top_of(&short, id), "row {id} moved");
+    }
+    assert_eq!(top_of(&short, 3), None);
+    let message = top_of(&first, MESSAGE).unwrap();
+    assert_eq!(top_of(&last, MESSAGE), Some(message));
+    assert_eq!(top_of(&short, MESSAGE), Some(message));
+    assert_eq!(top_of(&silent, MESSAGE), None);
+    let paged = NetPaged {
+        rows: 5,
+        at: 0,
+        total: 12,
+    };
+    assert!(message > net_paged_top(Canvas::FRAMED, paged, 5));
+    assert!(message < net_paged_top(Canvas::FRAMED, paged, 6));
+}

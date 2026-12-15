@@ -113,9 +113,9 @@ pub use link_art::{
     PLUG_TIP_X, PLUG_W, PORT_H, PORT_W, PORT_Y,
 };
 pub use network_menu::{
-    bars_rect, lock_rect, net_bars_face, net_lock_face, net_row_top, net_window, pair_face,
-    pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetworkList, PairScreen, PairSlot,
-    PAIR_QR,
+    bars_rect, lock_rect, net_bars_face, net_lock_face, net_paged_top, net_row_top, net_window,
+    pair_face, pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetPaged, NetworkList,
+    PairScreen, PairSlot, PAIR_QR,
 };
 pub use plate::{
     arrows_hint_coloured, arrows_hint_face, arrows_hint_width, cap_width, hint_coloured, hint_face,
