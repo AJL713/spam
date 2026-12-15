@@ -78,7 +78,7 @@ bt() {
 	AGS_RUN="$TMP/run" AGS_BT_STORE="$TMP/store" AGS_SLOTLINK="$TMP/bin/slotlink" \
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
-		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 \
+		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 AGS_BT_READY_S=0 \
 		AGS_SPAM_CONF="$TMP/spam.conf" AGS_BT_LOG="$TMP/btaudio.log" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
 		sh "$SCRIPT" "$@"
 }
