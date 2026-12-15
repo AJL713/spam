@@ -115,7 +115,7 @@ tasks:
   tag:
     desc: >-
       Run lint, lint:device, lint:nds, test and test:card on HEAD in a clean worktree, then tag HEAD as VERSION,
-      eg task tag VERSION=v1.15.4. The release workflow refuses a tag this did not make
+      eg task tag VERSION=v1.15.4. Inherited from slot: spam releases are made by the release workflow instead, see CONTRIBUTING.md
     requires:
       vars: [ VERSION ]
     vars:

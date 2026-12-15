@@ -89,7 +89,7 @@ pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> 
         Device::RgDsPlus => &stable["rgdsplus"],
     };
     let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
-    if zip != format!("slot-v{version}-{}.zip", device.zip_suffix()) {
+    if zip != format!("spam-v{version}-{}.zip", device.zip_suffix()) {
         return Err(UpdateFail::Bad);
     }
     let size = asset["size"].as_u64().ok_or(UpdateFail::Bad)?;
@@ -304,7 +304,9 @@ impl<R: Read> Read for Stoppable<R> {
 
 pub const WIFI_CONF: &str = "Config/wifi.conf";
 // spam checks its own channel so a slot release can never install over a spam build.
-pub const LATEST: &str = "https://raw.githubusercontent.com/AJL713/spam/main/versions.json";
+// versions.json is attached to every release by .github/workflows/release.yml, and
+// GitHub's "latest" skips pre-releases, so a test build is never offered as an update.
+pub const LATEST: &str = "https://github.com/AJL713/spam/releases/latest/download/versions.json";
 const RELEASES: &str = "https://github.com/AJL713/spam/releases/download";
 const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/download";
 
@@ -822,7 +824,7 @@ pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_global(Some(timeout))
         .user_agent(format!(
-            "slot/{}",
+            "spam/{}",
             crate::build_info::Build::current().version
         ))
         .build()
