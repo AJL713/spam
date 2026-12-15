@@ -26,6 +26,8 @@ TRIES="${AGS_SLEEP_TRIES:-3}"
 RETRY_S="${AGS_SLEEP_RETRY_S:-3}"
 # A suspend that returns an error after this long did sleep; the stock kernel does that.
 SLEPT_S="${AGS_SLEEP_SLEPT_S:-5}"
+# Seconds the lid sensor gets to read open after a wake.
+WAKE_LOOKS="${AGS_SLEEP_WAKE_LOOKS:-4}"
 ALSACTL="${AGS_ALSACTL:-alsactl}"
 SYNC="${AGS_SYNC:-sync}"
 SLEEP="${AGS_SLEEP:-sleep}"
@@ -98,9 +100,20 @@ slumber() {
 			continue
 		fi
 		tries=0
-		lid_shut || return 0
+		# Right after a wake the lid sensor can still read shut for a moment. Going by one
+		# reading put the device back to sleep a second after POWER woke it, with the game
+		# already on screen and playing. So the lid gets a few seconds to read open.
+		looks=0
+		while lid_shut && [ "$looks" -lt "$WAKE_LOOKS" ]; do
+			$SLEEP 1
+			looks=$((looks + 1))
+		done
+		if ! lid_shut; then
+			log "woke after ${slept}s, lid open after ${looks}s, staying awake"
+			return 0
+		fi
 		# A press in a pocket or the alarm woke it with the lid shut: go back to sleep.
-		$SLEEP 1
+		log "woke after ${slept}s, lid still shut after ${looks}s, sleeping again"
 	done
 }
 

@@ -6069,6 +6069,14 @@ impl App {
 
     pub fn apply(&mut self, action: Action) {
         self.track_held_dir(action);
+        // The lid and POWER sequence around a sleep, for a wake that goes wrong on the device.
+        if matches!(
+            action,
+            Action::LidClose | Action::LidOpen | Action::PowerPress | Action::PowerTap
+        ) {
+            let dozing = matches!(self.phase, Phase::Doze { .. });
+            eprintln!("slot: {action:?} at {} ms, dozing {dozing}", self.now());
+        }
         match action {
             Action::LidClose => return self.doze(),
             Action::LidOpen => return self.wake(),
