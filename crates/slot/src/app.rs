@@ -1634,7 +1634,7 @@ impl App {
             return true;
         }
         match self.phase {
-            Phase::SetClock { .. } => true,
+            Phase::SetClock { .. } | Phase::Trophies { .. } => true,
             Phase::QuickMenu { .. } => vertical,
             Phase::Shelf => vertical && self.core_picker.is_none(),
             Phase::Polaroids { .. } if self.guide.is_some() => true,
@@ -6910,13 +6910,16 @@ impl App {
         }
     }
 
-    /// The achievement list: up and down move, A opens a game, B goes back.
+    /// The achievement list: up and down move, left and right jump, A opens a game, B goes
+    /// back. Held directions repeat.
     fn trophies_input(&mut self, game: Option<usize>, at: usize, action: Action) {
         let n = self.spam.achievement_rows(game);
         let at = at.min(n - 1);
         let to = match action {
             Action::GbaDown(Btn::Up) => (at + n - 1) % n,
             Action::GbaDown(Btn::Down) => (at + 1) % n,
+            Action::GbaDown(Btn::Left) => self.spam.achievement_jump(game, at, false),
+            Action::GbaDown(Btn::Right) => self.spam.achievement_jump(game, at, true),
             Action::GbaDown(Btn::A) if self.spam.achievement_opens(game) => {
                 self.phase = Phase::Trophies {
                     game: Some(at),
