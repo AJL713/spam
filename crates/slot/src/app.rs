@@ -3025,6 +3025,7 @@ impl App {
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
             | QuickRow::BootLogo
+            | QuickRow::BootLogoMode
             | QuickRow::Achievements
             | QuickRow::RaEnabled
             | QuickRow::RaUsername
@@ -6687,6 +6688,7 @@ impl App {
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
             | QuickRow::BootLogo
+            | QuickRow::BootLogoMode
             | QuickRow::RaEnabled
             | QuickRow::RaUsername
             | QuickRow::RaPassword
@@ -6847,13 +6849,14 @@ impl App {
         }
     }
 
-    /// The boot logo preview: left and right browse, A uses the logo on screen, X hides
-    /// the bar so only the logo is left, B goes back without changing anything.
+    /// The boot logo preview: left and right browse, A uses the logo on screen, X stars
+    /// it, Y hides the bar so only the logo is left, B goes back without changing anything.
     fn logo_preview_input(&mut self, action: Action) {
         match action {
             Action::GbaDown(Btn::Left) => return self.spam.preview_step(false),
             Action::GbaDown(Btn::Right) => return self.spam.preview_step(true),
-            Action::GbaDown(Btn::X) => return self.spam.preview_toggle_bar(),
+            Action::GbaDown(Btn::X) => return self.spam.preview_toggle_favorite(),
+            Action::GbaDown(Btn::Y) => return self.spam.preview_toggle_bar(),
             Action::GbaDown(Btn::A) => self.spam.preview_use(self.clock),
             Action::GbaDown(Btn::B) | Action::QuickMenu => self.spam.preview_close(),
             _ => return,
@@ -7432,6 +7435,7 @@ impl App {
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
             | QuickRow::BootLogo
+            | QuickRow::BootLogoMode
             | QuickRow::Achievements
             | QuickRow::RaEnabled
             | QuickRow::RaUsername

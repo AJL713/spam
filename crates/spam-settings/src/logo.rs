@@ -13,6 +13,8 @@ pub const SLOT_LOGO: &str = "System/bootlogos/slot.bmp";
 pub const USER_LOGO: &str = "Config/bootlogo.bmp";
 
 const KEY: &str = "boot_logo";
+const MODE_KEY: &str = "boot_logo_mode";
+const FAVORITES_KEY: &str = "boot_logo_favorites";
 
 /// Every shipped logo is a small wordmark on a plain background. It is centred on a
 /// panel-sized fill of that background, so one file suits every screen size.
@@ -44,17 +46,18 @@ pub enum BootLogo {
 }
 
 /// Each logo with the value written to `spam.conf` and the name the menu shows, in the
-/// order the picker steps through them. Apart from `spam_full` and `custom`, the value is
+/// order the picker steps through them: the user's own, spam's, slot's, the dark ones,
+/// then the ones that light the whole screen. Apart from `spam_full` and `custom`, the value is
 /// also the file name under `System/bootlogos`, which is how `launch_frontend.sh` finds it.
 const NAMES: [(BootLogo, &str, &str); 22] = [
-    (BootLogo::Slot, "slot", "Slot"),
+    (BootLogo::Custom, "custom", "Custom"),
     (BootLogo::Spam, "spam_full", "Spam"),
+    (BootLogo::Slot, "slot", "Slot"),
     (BootLogo::PinkDot, "pink_dot", "Pink Dot"),
     (BootLogo::Sunset, "sunset", "Sunset"),
     (BootLogo::Marker, "marker", "Marker"),
     (BootLogo::Terminal, "terminal", "Terminal"),
     (BootLogo::Outline, "outline", "Outline"),
-    (BootLogo::Cream, "cream", "Cream"),
     (BootLogo::Ocean, "ocean", "Ocean"),
     (BootLogo::Arcade, "arcade", "Arcade"),
     (BootLogo::Shadow, "shadow", "Shadow"),
@@ -64,11 +67,11 @@ const NAMES: [(BootLogo, &str, &str); 22] = [
     (BootLogo::Mint, "mint", "Mint"),
     (BootLogo::Neon, "neon", "Neon"),
     (BootLogo::Chrome, "chrome", "Chrome"),
-    (BootLogo::OliveLcd, "olive_lcd", "Olive LCD"),
     (BootLogo::Halftone, "halftone", "Halftone"),
     (BootLogo::Glitch, "glitch", "Glitch"),
     (BootLogo::Candy, "candy", "Candy"),
-    (BootLogo::Custom, "custom", "Custom"),
+    (BootLogo::Cream, "cream", "Cream"),
+    (BootLogo::OliveLcd, "olive_lcd", "Olive LCD"),
 ];
 
 impl BootLogo {
@@ -155,6 +158,124 @@ impl BootLogo {
             (at + n - 1) % n
         }]
     }
+}
+
+/// Whether the boot logo stays as chosen or changes at every power-on.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum LogoMode {
+    Fixed,
+    /// A different logo each power-on, from every logo on the card.
+    Random,
+    /// A different logo each power-on, from the starred ones.
+    Favorites,
+}
+
+impl LogoMode {
+    pub const ALL: [LogoMode; 3] = [LogoMode::Fixed, LogoMode::Random, LogoMode::Favorites];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            LogoMode::Fixed => "fixed",
+            LogoMode::Random => "random",
+            LogoMode::Favorites => "favorites",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LogoMode::Fixed => "Fixed",
+            LogoMode::Random => "Random",
+            LogoMode::Favorites => "Random Favorites",
+        }
+    }
+
+    pub fn load(card: &Path) -> LogoMode {
+        conf::get(&conf::read(&card.join(SPAM_CONF)), MODE_KEY)
+            .and_then(|key| LogoMode::ALL.into_iter().find(|mode| mode.key() == key))
+            .unwrap_or(LogoMode::Fixed)
+    }
+
+    /// Fixed is the default, so it is saved as no line at all.
+    pub fn save(self, card: &Path) -> io::Result<()> {
+        let value = Some(self.key()).filter(|_| self != LogoMode::Fixed);
+        conf::update(&card.join(SPAM_CONF), MODE_KEY, value)
+    }
+
+    pub fn step(self, right: bool) -> LogoMode {
+        let n = LogoMode::ALL.len();
+        let at = LogoMode::ALL.iter().position(|m| *m == self).unwrap_or(0);
+        LogoMode::ALL[if right {
+            (at + 1) % n
+        } else {
+            (at + n - 1) % n
+        }]
+    }
+}
+
+/// The starred logos, in picker order.
+pub fn favorites(card: &Path) -> Vec<BootLogo> {
+    let saved = conf::get(&conf::read(&card.join(SPAM_CONF)), FAVORITES_KEY).unwrap_or_default();
+    let keys: Vec<&str> = saved.split(',').map(str::trim).collect();
+    BootLogo::all()
+        .filter(|logo| keys.contains(&logo.key()))
+        .collect()
+}
+
+/// Stars a logo, or takes its star away. Returns whether it is starred now.
+pub fn toggle_favorite(card: &Path, logo: BootLogo) -> io::Result<bool> {
+    let mut starred = favorites(card);
+    let now = !starred.contains(&logo);
+    match now {
+        true => starred.push(logo),
+        false => starred.retain(|l| *l != logo),
+    }
+    let keys: Vec<&str> = BootLogo::all()
+        .filter(|l| starred.contains(l))
+        .map(BootLogo::key)
+        .collect();
+    let value = keys.join(",");
+    conf::update(
+        &card.join(SPAM_CONF),
+        FAVORITES_KEY,
+        Some(value.as_str()).filter(|v| !v.is_empty()),
+    )?;
+    Ok(now)
+}
+
+/// In a random mode, chooses and saves the logo for the next power-on: one of the logos
+/// on the card other than the current one, from the starred ones in Favorites. With no
+/// starred logo on the card, Favorites draws from all of them. `seed` is any number that
+/// differs from one call to the next. Returns the new logo, or None when nothing changed.
+pub fn roll(card: &Path, seed: u64) -> io::Result<Option<BootLogo>> {
+    let mode = LogoMode::load(card);
+    if mode == LogoMode::Fixed {
+        return Ok(None);
+    }
+    let on_card = BootLogo::choices(card);
+    let starred = favorites(card);
+    let mut pool: Vec<BootLogo> = on_card
+        .iter()
+        .copied()
+        .filter(|logo| mode == LogoMode::Random || starred.contains(logo))
+        .collect();
+    if pool.is_empty() {
+        pool = on_card;
+    }
+    let current = BootLogo::load(card);
+    if pool.len() > 1 {
+        pool.retain(|logo| *logo != current);
+    }
+    let Some(next) = pool
+        .get((seed % pool.len().max(1) as u64) as usize)
+        .copied()
+    else {
+        return Ok(None);
+    };
+    if next == current {
+        return Ok(None);
+    }
+    next.save(card)?;
+    Ok(Some(next))
 }
 
 #[cfg(test)]
@@ -250,15 +371,109 @@ mod tests {
     fn stepping_wraps_through_the_choices() {
         let card = card("step");
         let choices = BootLogo::choices(&card);
-        let mut logo = BootLogo::Slot;
+        assert_eq!(choices[..2], [BootLogo::Spam, BootLogo::Slot]);
+        assert_eq!(
+            choices[choices.len() - 2..],
+            [BootLogo::Cream, BootLogo::OliveLcd]
+        );
+        let mut logo = choices[0];
         let mut seen = Vec::new();
         for _ in 0..choices.len() {
             seen.push(logo);
             logo = logo.step(&card, true);
         }
         assert_eq!(seen, choices);
-        assert_eq!(logo, BootLogo::Slot);
-        assert_eq!(BootLogo::Slot.step(&card, false), BootLogo::Candy);
+        assert_eq!(logo, choices[0]);
+        assert_eq!(BootLogo::Spam.step(&card, false), BootLogo::OliveLcd);
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn a_users_logo_comes_first() {
+        let card = card("first");
+        fs::write(card.join(USER_LOGO), b"BM").unwrap();
+        assert_eq!(BootLogo::choices(&card)[0], BootLogo::Custom);
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn the_mode_is_saved_and_fixed_leaves_no_line() {
+        let card = card("mode");
+        assert_eq!(LogoMode::load(&card), LogoMode::Fixed);
+        LogoMode::Favorites.save(&card).unwrap();
+        assert_eq!(LogoMode::load(&card), LogoMode::Favorites);
+        LogoMode::Fixed.save(&card).unwrap();
+        assert!(!conf::read(&card.join(SPAM_CONF)).contains(MODE_KEY));
+        assert_eq!(LogoMode::Fixed.step(true), LogoMode::Random);
+        assert_eq!(LogoMode::Fixed.step(false), LogoMode::Favorites);
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn stars_are_toggled_and_kept_in_picker_order() {
+        let card = card("stars");
+        assert!(favorites(&card).is_empty());
+        assert!(toggle_favorite(&card, BootLogo::Neon).unwrap());
+        assert!(toggle_favorite(&card, BootLogo::Sunset).unwrap());
+        assert_eq!(favorites(&card), [BootLogo::Sunset, BootLogo::Neon]);
+        assert!(!toggle_favorite(&card, BootLogo::Sunset).unwrap());
+        assert_eq!(favorites(&card), [BootLogo::Neon]);
+        assert!(!toggle_favorite(&card, BootLogo::Neon).unwrap());
+        assert!(!conf::read(&card.join(SPAM_CONF)).contains(FAVORITES_KEY));
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn a_fixed_logo_is_never_rolled() {
+        let card = card("fixed");
+        assert_eq!(roll(&card, 7).unwrap(), None);
+        assert_eq!(BootLogo::load(&card), BootLogo::Spam);
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn random_always_moves_to_another_logo_on_the_card() {
+        let card = card("random");
+        LogoMode::Random.save(&card).unwrap();
+        let mut seen = Vec::new();
+        for seed in 0..400u64 {
+            let before = BootLogo::load(&card);
+            let next = roll(&card, seed.wrapping_mul(2_654_435_761) >> 5)
+                .unwrap()
+                .unwrap();
+            assert_ne!(next, before);
+            assert_eq!(BootLogo::load(&card), next);
+            assert_ne!(next, BootLogo::Custom, "there is no user file on this card");
+            if !seen.contains(&next) {
+                seen.push(next);
+            }
+        }
+        assert_eq!(seen.len(), BootLogo::choices(&card).len());
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn favorites_rolls_among_the_stars() {
+        let card = card("favs");
+        LogoMode::Favorites.save(&card).unwrap();
+        for logo in [BootLogo::Mint, BootLogo::Glitch, BootLogo::Cream] {
+            toggle_favorite(&card, logo).unwrap();
+        }
+        for seed in 0..50 {
+            let next = roll(&card, seed).unwrap().unwrap();
+            assert!([BootLogo::Mint, BootLogo::Glitch, BootLogo::Cream].contains(&next));
+        }
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn one_star_stays_put_and_no_stars_draws_from_every_logo() {
+        let card = card("fewstars");
+        LogoMode::Favorites.save(&card).unwrap();
+        assert!(roll(&card, 3).unwrap().is_some(), "no stars: any logo");
+        toggle_favorite(&card, BootLogo::Pixel).unwrap();
+        assert_eq!(roll(&card, 4).unwrap(), Some(BootLogo::Pixel));
+        assert_eq!(roll(&card, 5).unwrap(), None, "the only star is already up");
         let _ = fs::remove_dir_all(card);
     }
 

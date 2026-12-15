@@ -103,7 +103,7 @@ pub fn run() {
     let _ = std::thread::Builder::new()
         .name("slot-bootlogo".into())
         .spawn(move || {
-            slot::bootlogo::refresh(&card);
+            slot::bootlogo::roll_and_refresh(&card);
             slot::root::sweep_temps(&card);
         });
     let _ = std::thread::Builder::new()

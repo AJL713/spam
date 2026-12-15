@@ -253,6 +253,28 @@ pub fn remember(card: &Path) {
     }
 }
 
+/// Run once as slot starts. In a random Boot Logo mode it chooses the logo for the next
+/// power-on and writes it now, so the choice is in place however the handheld is turned
+/// off, and the launcher finds nothing left to install on the way back up.
+pub fn roll_and_refresh(card: &Path) {
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos() as u64)
+        ^ u64::from(std::process::id()).rotate_left(32);
+    let rolled = match spam_settings::logo::roll(card, seed) {
+        Ok(next) => next,
+        Err(e) => {
+            eprintln!("slot: bootlogo: could not save the next random logo: {e}");
+            None
+        }
+    };
+    refresh(card);
+    if let Some(next) = rolled {
+        eprintln!("slot: bootlogo: next power-on shows {}", next.key());
+        remember(card);
+    }
+}
+
 pub fn refresh(card: &Path) {
     let Some(logo) = chosen(card) else {
         return;

@@ -5,7 +5,7 @@ use slot_ui::{quick_value_face, UndoFace};
 
 use crate::app::{App, LogoFaces};
 use crate::bootlogo::Bmp;
-use crate::spam_menu::{LogoView, LOGO_IN_USE, LOGO_LEGEND};
+use crate::spam_menu::{LogoView, LOGO_FAVORITE, LOGO_IN_USE, LOGO_LEGEND};
 
 #[derive(Default)]
 pub struct LogoSync {
@@ -17,11 +17,16 @@ pub struct LogoSync {
     shown: Option<LogoView>,
 }
 
-/// The name in the bar, which also says which logo the next power-on shows.
+/// The name in the bar, with whether the next power-on shows this logo and whether it
+/// is starred.
 pub fn name_of(view: LogoView) -> String {
-    match view.in_use {
-        true => format!("{} ({LOGO_IN_USE})", view.logo.label()),
-        false => view.logo.label().to_string(),
+    let notes: Vec<&str> = [(view.in_use, LOGO_IN_USE), (view.favorite, LOGO_FAVORITE)]
+        .into_iter()
+        .filter_map(|(on, note)| on.then_some(note))
+        .collect();
+    match notes.is_empty() {
+        true => view.logo.label().to_string(),
+        false => format!("{} ({})", view.logo.label(), notes.join(", ")),
     }
 }
 
@@ -81,5 +86,28 @@ impl LogoSync {
             legend,
         });
         self.shown = Some(view);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spam_settings::BootLogo;
+
+    fn view(in_use: bool, favorite: bool) -> LogoView {
+        LogoView {
+            logo: BootLogo::Sunset,
+            in_use,
+            favorite,
+            bar: true,
+        }
+    }
+
+    #[test]
+    fn the_bar_names_the_logo_and_what_is_true_of_it() {
+        assert_eq!(name_of(view(false, false)), "Sunset");
+        assert_eq!(name_of(view(true, false)), "Sunset (In Use)");
+        assert_eq!(name_of(view(false, true)), "Sunset (Favorite)");
+        assert_eq!(name_of(view(true, true)), "Sunset (In Use, Favorite)");
     }
 }
