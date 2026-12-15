@@ -119,17 +119,26 @@ impl BootLogo {
         self != BootLogo::Custom
     }
 
+    /// Whether the card holds this logo. The user's file also has to start like a bmp:
+    /// an empty or half-copied `Config/bootlogo.bmp` is no logo, and offering it would
+    /// leave a blank screen at power-on.
+    pub fn on_card(self, card: &Path) -> bool {
+        let file = card.join(self.file());
+        match self {
+            BootLogo::Custom => looks_like_bmp(&file),
+            _ => file.is_file(),
+        }
+    }
+
     /// What the menu offers: the choices whose file is on the card, so Custom only
     /// appears once the user has added one.
     pub fn choices(card: &Path) -> Vec<BootLogo> {
-        BootLogo::all()
-            .filter(|logo| card.join(logo.file()).is_file())
-            .collect()
+        BootLogo::all().filter(|logo| logo.on_card(card)).collect()
     }
 
     /// With nothing chosen, a user's own file wins, as it always has in slot.
     pub fn load(card: &Path) -> BootLogo {
-        let custom = card.join(USER_LOGO).is_file();
+        let custom = BootLogo::Custom.on_card(card);
         let chosen = conf::get(&conf::read(&card.join(SPAM_CONF)), KEY)
             .and_then(|key| BootLogo::parse(&key))
             .filter(|logo| *logo != BootLogo::Custom || custom);
@@ -158,6 +167,19 @@ impl BootLogo {
             (at + n - 1) % n
         }]
     }
+}
+
+/// A bmp starts with `BM` and a 54-byte header. What follows is left to the boot loader,
+/// which draws some files slot itself cannot read.
+fn looks_like_bmp(file: &Path) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 2];
+    std::fs::File::open(file)
+        .and_then(|mut f| {
+            f.read_exact(&mut magic)?;
+            f.metadata()
+        })
+        .is_ok_and(|meta| magic == *b"BM" && meta.len() > 54)
 }
 
 /// Whether the boot logo stays as chosen or changes at every power-on.
@@ -283,6 +305,12 @@ mod tests {
     use super::*;
     use std::fs;
 
+    fn user_bmp() -> Vec<u8> {
+        let mut bmp = b"BM".to_vec();
+        bmp.resize(60, 0);
+        bmp
+    }
+
     /// A card holding every shipped logo, as an installed one does.
     fn card(name: &str) -> std::path::PathBuf {
         let card = std::env::temp_dir().join(format!("spam-logo-{name}-{}", std::process::id()));
@@ -308,11 +336,28 @@ mod tests {
     #[test]
     fn a_users_file_wins_until_the_menu_picks_another() {
         let card = card("custom");
-        fs::write(card.join(USER_LOGO), b"BM").unwrap();
+        fs::write(card.join(USER_LOGO), user_bmp()).unwrap();
         assert_eq!(BootLogo::load(&card), BootLogo::Custom);
         BootLogo::Slot.save(&card).unwrap();
         assert_eq!(BootLogo::load(&card), BootLogo::Slot);
         assert!(card.join(USER_LOGO).is_file(), "the user's file is kept");
+        let _ = fs::remove_dir_all(card);
+    }
+
+    #[test]
+    fn an_empty_or_foreign_user_file_is_not_a_logo() {
+        let card = card("blank");
+        for junk in [
+            &b""[..],
+            b"BM",
+            b"not a bitmap, though long enough to hold a header.........",
+        ] {
+            fs::write(card.join(USER_LOGO), junk).unwrap();
+            assert!(!BootLogo::choices(&card).contains(&BootLogo::Custom));
+            assert_eq!(BootLogo::load(&card), BootLogo::Spam);
+        }
+        conf::update(&card.join(SPAM_CONF), KEY, Some("custom")).unwrap();
+        assert_eq!(BootLogo::load(&card), BootLogo::Spam);
         let _ = fs::remove_dir_all(card);
     }
 
@@ -335,7 +380,7 @@ mod tests {
     #[test]
     fn every_choice_survives_a_save() {
         let card = card("keys");
-        fs::write(card.join(USER_LOGO), b"BM").unwrap();
+        fs::write(card.join(USER_LOGO), user_bmp()).unwrap();
         for logo in BootLogo::all() {
             logo.save(&card).unwrap();
             assert_eq!(BootLogo::load(&card), logo);
@@ -391,7 +436,7 @@ mod tests {
     #[test]
     fn a_users_logo_comes_first() {
         let card = card("first");
-        fs::write(card.join(USER_LOGO), b"BM").unwrap();
+        fs::write(card.join(USER_LOGO), user_bmp()).unwrap();
         assert_eq!(BootLogo::choices(&card)[0], BootLogo::Custom);
         let _ = fs::remove_dir_all(card);
     }

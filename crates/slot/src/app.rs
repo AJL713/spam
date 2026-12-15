@@ -502,11 +502,12 @@ pub enum KeyboardFor {
 }
 
 /// Textures of the boot logo preview. `image` is None when the logo cannot be shown.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct LogoFaces {
     pub image: Option<TexId>,
     pub name: (TexId, u32, u32),
-    pub legend: (TexId, u32, u32),
+    /// One face per button, left to right.
+    pub legend: Vec<(TexId, u32, u32)>,
 }
 
 pub struct NetLegends {
@@ -6861,8 +6862,10 @@ impl App {
     }
 
     fn draw_logo_preview(&self, out: &mut Vec<Draw>) {
-        const BAR_H: f32 = 40.0;
+        const BAR_LINE: f32 = 30.0;
+        const BAR_H: f32 = 2.0 * BAR_LINE;
         const BAR_SCALE: f32 = 0.6;
+        const BAR_GAP: f32 = 10.0;
         const BAR_PAD: f32 = 16.0;
         let canvas = self.canvas();
         out.push(Draw::Rect {
@@ -6897,28 +6900,29 @@ impl App {
             colour: [0.0, 0.0, 0.0, 0.75],
         });
         let (name, name_w, name_h) = faces.name;
-        let (legend, legend_w, legend_h) = faces.legend;
-        // Both are set at the menu's text size and drawn smaller, so the name and the
-        // buttons share one thin line; a narrow panel shrinks them further to fit.
-        let room = canvas.w - 3.0 * BAR_PAD;
-        let k = (room / (name_w + legend_w) as f32).min(BAR_SCALE);
-        let mut put = |tex, x: f32, w: u32, h: u32| {
+        // Text faces are set at the menu's size and drawn smaller: the name on one line
+        // and the buttons under it, each line shrunk further if the panel is too narrow.
+        let room = canvas.w - 2.0 * BAR_PAD;
+        let mut put = |tex, x: f32, line: f32, w: u32, h: u32, k: f32| {
             out.push(Draw::Tex {
                 x,
-                y: top + (BAR_H - h as f32 * k) / 2.0,
+                y: top + BAR_LINE * line + (BAR_LINE - h as f32 * k) / 2.0,
                 w: w as f32 * k,
                 h: h as f32 * k,
                 tex,
                 alpha: 1.0,
             })
         };
-        put(name, BAR_PAD, name_w, name_h);
-        put(
-            legend,
-            canvas.w - BAR_PAD - legend_w as f32 * k,
-            legend_w,
-            legend_h,
-        );
+        let k = (room / name_w as f32).min(BAR_SCALE);
+        put(name, BAR_PAD, 0.0, name_w, name_h, k);
+        let gaps = BAR_GAP * faces.legend.len().saturating_sub(1) as f32;
+        let legend_w: u32 = faces.legend.iter().map(|(_, w, _)| w).sum();
+        let k = ((room - gaps) / legend_w as f32).min(BAR_SCALE);
+        let mut x = BAR_PAD;
+        for (tex, w, h) in &faces.legend {
+            put(*tex, x, 1.0, *w, *h, k);
+            x += *w as f32 * k + BAR_GAP;
+        }
     }
 
     /// A change can hide the row the pointer is on, such as Found once a headset pairs.

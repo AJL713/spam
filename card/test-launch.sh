@@ -98,6 +98,10 @@ logo_boot
 echo "boot_logo=gone" > "$TMP/card/Config/spam.conf"
 logo_boot
 ! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a choice with no file did not fall back to the shipped logo"
+rm "$TMP/card/Config/spam.conf"
+: > "$TMP/card/Config/bootlogo.bmp"
+logo_boot
+! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "an empty logo in Config was taken for a logo"
 
 setup
 logo_boot

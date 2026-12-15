@@ -117,7 +117,8 @@ spam | spam_full) logo="$SYS/bootlogo.bmp" ;;
 esac
 if [ ! -f "$logo" ]; then
 	logo="$SD/Config/bootlogo.bmp"
-	[ -f "$logo" ] || logo="$SYS/bootlogo.bmp"
+	# An empty file is a failed copy, not a logo.
+	[ -s "$logo" ] || logo="$SYS/bootlogo.bmp"
 fi
 if [ -f "$logo" ] && ! cmp -s "$logo" "$SD/Cache/bootlogo.installed"; then
 	log "installing boot logo"
