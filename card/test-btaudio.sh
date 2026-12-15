@@ -146,6 +146,13 @@ grep -q "not paired" "$TMP/btaudio.log" || fail "a failed pairing was not logged
 [ ! -e "$TMP/run/slotbt.busy" ] || fail "a failed pairing left the busy flag"
 bt status | grep -q paired && fail "status lists a headset that never paired"
 
+# A headset that does not answer is called three passes in a row, then once in six.
+reset yes no no
+for n in 1 2 3 4 5 6; do bt once || fail "pass $n with a headset out of reach exited $?"; done
+[ "$(grep -c "connect $MAC" "$TMP/bluetoothctl.log")" = 3 ] || fail "an absent headset was called $(grep -c "connect $MAC" "$TMP/bluetoothctl.log") times in six passes, not 3"
+bt once
+[ "$(grep -c "connect $MAC" "$TMP/bluetoothctl.log")" = 4 ] || fail "an absent headset was not called again after a minute"
+
 # The loop stays out while another copy scans or pairs, and a stale flag does not park it.
 reset yes no no
 sleep 30 &

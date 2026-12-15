@@ -29,6 +29,8 @@ VOLUME="$RUN/slotbt.volume"
 # Holds the process id of a scan or pairing in progress. The loop stays out meanwhile, so
 # its reconnect attempts do not talk over the search.
 BUSY="$RUN/slotbt.busy"
+# Counts the passes since a headset last played, to space out the calls to it.
+TRIES="$RUN/slotbt.tries"
 # Names a headset the player disconnected by hand. The loop leaves it alone until the
 # player connects it again or the handheld restarts.
 PARKED="$RUN/slotbt.parked"
@@ -182,11 +184,19 @@ once() {
 	for mac in $macs; do
 		[ "$mac" = "$parked" ] && continue
 		if connected "$mac" && playable "$mac"; then
+			rm -f "$TRIES"
 			route_to "$mac"
 			return 0
 		fi
 	done
 	unroute
+	# Calling a headset that does not answer keeps the radio busy for seconds: a headset
+	# that calls in, or a connect by hand, then finds it engaged. So three tries in a row,
+	# then one a minute.
+	tries="$(cat "$TRIES" 2>/dev/null)"
+	tries="${tries:-0}"
+	echo "$((tries + 1))" > "$TRIES"
+	[ "$tries" -lt 3 ] || [ "$((tries % 6))" -eq 0 ] || return 0
 	for mac in $macs; do
 		[ "$mac" = "$parked" ] && continue
 		if ! connected "$mac"; then
@@ -260,8 +270,16 @@ link() {
 	rm -f "$PARKED"
 	claim
 	services_up || { release; return 1; }
-	said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
-	log "connect $1 by hand: $said"
+	# The loop may be in the middle of its own call, which BlueZ reports as busy.
+	for n in 1 2 3 4; do
+		said="$($BTCTL --timeout "$CONNECT_S" connect "$1" 2>&1 | grep -v -e '^\[' -e '^Attempting' | tr '\n' ';')"
+		log "connect $1 by hand: $said"
+		case "$said" in
+		*InProgress* | *busy*) sleep "${AGS_BT_BUSY_S:-3}" ;;
+		*) break ;;
+		esac
+	done
+	rm -f "$TRIES"
 	release
 	once
 	connected "$1"
@@ -339,7 +357,7 @@ nap() {
 
 # After deep sleep: the next pass attaches the radio again and reconnects the headset.
 wake() {
-	rm -f "$ASLEEP"
+	rm -f "$ASLEEP" "$TRIES"
 	once
 	snapshot "after wake"
 }
