@@ -35,6 +35,12 @@ jobs:
             sh "card/test-$t.sh"
           done
 
+      # The crates whose tests need no macOS code or built cores. The host
+      # suite (task test) still has to be run on a Mac.
+      - name: Rust tests that run on Linux
+        if: ${{ !cancelled() }}
+        run: cargo test -p spam-settings -p slot-achievements -p slot-ui
+
   # The host lint compiles macOS-only test code, so it needs a macOS runner.
   macos:
     name: clippy, host and RG DS+
