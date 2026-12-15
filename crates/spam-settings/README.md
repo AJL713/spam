@@ -7,7 +7,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 | --- | --- | --- | --- |
 | System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. In a game, Settings > Bluetooth has the switch, Headset (A connects or disconnects) and Pair New Headset (A searches and pairs the headset in pairing mode) | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
-| System | Boot Logo | Slot, Spam, Spam Full Screen, or Custom when `Config/bootlogo.bmp` exists | `Config/spam.conf` (`boot_logo=`) |
+| System | Boot Logo | Slot, Spam, Pink Dot, Sunset, Marker, Terminal, Outline, Cream, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
 | Tools | RetroAchievements | View Achievements | reads `Saves/RetroAchievements` |
 | Tools | RetroAchievements | Sync Before Sleep | `Config/power.conf` (`sync_before_sleep`) |
@@ -29,9 +29,14 @@ code only forwards the new rows there.
   restarts (deep sleep, power-on) and then is gone.
 - **Bluetooth log.** `Logs/btaudio.log` on the card records every scan, pairing, connect
   and route change with what bluetoothctl said, for when a headset will not pair.
-- **Boot logo.** Spam is the cropped wordmark as a plate on a black screen. Spam Full Screen
-  fills the panel with the wordmark's background. The logo is written to the boot partition
-  a moment after the picker rests, so the next power-on shows it.
+- **Boot logo.** Left and right on the row change the logo. A opens a preview that shows
+  the whole screen as the next power-on will: left and right browse, A uses the logo on
+  screen, X hides the bar, B goes back and changes nothing. The logo is written to the boot
+  partition a moment after it is chosen, so the next power-on shows it.
+- **Adding a shipped logo.** Each one is a small 24-bit bmp in `card/System/bootlogos`, a
+  wordmark on one plain colour with that colour in its top-left pixel. slot centres it on a
+  panel-sized fill of that colour, so one file suits every screen. Name the file after a new
+  `BootLogo` variant's key and add the variant to `BootLogo::ALL`.
 - **Power Off After.** Lid Setting follows the Lid Power Off row. The longer waits only make
   sense with Deep Sleep on.
 - **CPU Scaling and RetroAchievements** are read when slot starts. Restart after a change.
@@ -69,8 +74,9 @@ code only forwards the new rows there.
 
 1. Settings, System: Bluetooth Audio, Sleep and Boot Logo are listed. Tools lists
    RetroAchievements.
-2. Boot Logo: pick Slot, wait three seconds, power off and on. The slot logo shows. Repeat
-   with Spam and Spam Full Screen.
+2. Boot Logo: pick Slot, wait three seconds, power off and on. The slot logo shows. Then
+   press A on Boot Logo, browse to Sunset, press A, wait three seconds, power off and on.
+   The Sunset logo shows with no box around it.
 3. Sleep: turn Deep Sleep off, then check `Config/power.conf` holds `suspend=off`. Turn it
    back on and the line is gone.
 4. Bluetooth Audio: with the headset already paired, Headset shows its name. Turn the

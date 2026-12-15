@@ -85,6 +85,21 @@ logo_boot
 ! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "the picked logo was installed again"
 
 setup
+mkdir -p "$TMP/card/Config" "$TMP/card/Cache" "$TMP/card/System/bootlogos"
+echo sunset > "$TMP/card/System/bootlogos/sunset.bmp"
+echo shipped > "$TMP/card/System/bootlogo.bmp"
+cp "$TMP/card/System/bootlogo.bmp" "$TMP/card/Cache/bootlogo.installed"
+echo "boot_logo=sunset" > "$TMP/card/Config/spam.conf"
+logo_boot
+grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "an alternative logo picked in the menu was not installed"
+echo "boot_logo=../../Config/x" > "$TMP/card/Config/spam.conf"
+logo_boot
+! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a choice that is not a logo name was followed off the logo folder"
+echo "boot_logo=gone" > "$TMP/card/Config/spam.conf"
+logo_boot
+! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a choice with no file did not fall back to the shipped logo"
+
+setup
 logo_boot
 [ ! -s "$TMP/splash.log" ] || fail "a card with no logo showed a pill"
 ! grep -q -- '--install-bootlogo' "$TMP/slot.log" || fail "a card with no logo ran the install"

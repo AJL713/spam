@@ -30,18 +30,35 @@ pub const LIST_EMPTY: &str = "Nothing Downloaded Yet";
 
 static LOGO_INSTALLING: AtomicBool = AtomicBool::new(false);
 
-/// A text entry a row asks `App` to open.
+/// A screen a row asks `App` to open: a text entry, or the boot logo preview.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
     Username,
     Password,
+    LogoPreview,
 }
+
+/// What the boot logo preview shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LogoView {
+    pub logo: BootLogo,
+    /// This is the logo the next power-on shows.
+    pub in_use: bool,
+    /// The bar naming the logo and the buttons is up. X hides it to leave only the logo.
+    pub bar: bool,
+}
+
+pub const LOGO_LEGEND: &str = "Left/Right: Browse   A: Use   X: Hide   B: Back";
+pub const LOGO_IN_USE: &str = "In Use";
 
 pub struct SpamMenu {
     card: Option<PathBuf>,
     power: PowerConf,
     logo: BootLogo,
     logo_due: Option<f64>,
+    /// The logo on screen while the preview is open. Browsing does not change `logo`.
+    previewed: Option<BootLogo>,
+    preview_bar: bool,
     bluetooth: Option<Bluetooth>,
     bt: BtView,
     /// Headsets the last search found that are not paired yet.
@@ -73,8 +90,10 @@ impl Default for SpamMenu {
         Self {
             card: None,
             power: PowerConf::default(),
-            logo: BootLogo::SpamFull,
+            logo: BootLogo::Spam,
             logo_due: None,
+            previewed: None,
+            preview_bar: true,
             bluetooth: None,
             bt: BtView::default(),
             found: Vec::new(),
@@ -297,12 +316,6 @@ impl SpamMenu {
                     .into_iter()
                     .find(|v| v.hours().map(|h| h * 60) == Some(min))?,
             },
-            QuickRow::BootLogo => match self.logo {
-                BootLogo::Slot => QuickValue::LogoSlot,
-                BootLogo::Spam => QuickValue::LogoSpam,
-                BootLogo::SpamFull => QuickValue::LogoSpamFull,
-                BootLogo::Custom => QuickValue::Custom,
-            },
             QuickRow::Achievements | QuickRow::RaEnabled => QuickValue::flag(self.account.enabled),
             QuickRow::RaSyncWait => QuickValue::flag(self.power.sync_before_sleep),
             QuickRow::RaShelf => QuickValue::flag(self.shelf_progress),
@@ -450,6 +463,7 @@ impl SpamMenu {
             }
             .to_string(),
             QuickRow::RaStatus => self.account_status(),
+            QuickRow::BootLogo => self.logo.label().to_string(),
             _ => String::new(),
         }
     }
@@ -588,9 +602,50 @@ impl SpamMenu {
             QuickRow::BtQuickPair => self.quick_pair(),
             QuickRow::RaUsername => return Some(Entry::Username),
             QuickRow::RaPassword => return Some(Entry::Password),
+            QuickRow::BootLogo if self.card.is_some() => {
+                self.previewed = Some(self.logo);
+                self.preview_bar = true;
+                return Some(Entry::LogoPreview);
+            }
             _ => {}
         }
         None
+    }
+
+    /// The preview while it is open.
+    pub fn logo_view(&self) -> Option<LogoView> {
+        self.previewed.map(|logo| LogoView {
+            logo,
+            in_use: logo == self.logo,
+            bar: self.preview_bar,
+        })
+    }
+
+    /// The previewed logo as the screen will show it at power-on.
+    pub fn logo_image(&self, screen: (usize, usize)) -> Option<crate::bootlogo::Bmp> {
+        crate::bootlogo::preview(self.card.as_deref()?, self.previewed?, screen)
+    }
+
+    /// Left or right in the preview: look at the next logo without choosing it.
+    pub fn preview_step(&mut self, right: bool) {
+        if let (Some(card), Some(logo)) = (&self.card, self.previewed) {
+            self.previewed = Some(logo.step(card, right));
+        }
+    }
+
+    pub fn preview_toggle_bar(&mut self) {
+        self.preview_bar = !self.preview_bar;
+    }
+
+    /// A in the preview: the logo on screen becomes the boot logo.
+    pub fn preview_use(&mut self, now: f64) {
+        if let Some(logo) = self.previewed.take() {
+            self.set_logo(logo, now);
+        }
+    }
+
+    pub fn preview_close(&mut self) {
+        self.previewed = None;
     }
 
     pub fn username(&self) -> &str {
@@ -603,6 +658,7 @@ impl SpamMenu {
             // An empty entry is a cancelled one, not a request to forget the password.
             Entry::Password if text.is_empty() => {}
             Entry::Password => self.save_account(|card| Account::set_password(card, text)),
+            Entry::LogoPreview => {}
         }
     }
 
@@ -680,13 +736,24 @@ impl SpamMenu {
         let Some(card) = &self.card else {
             return;
         };
-        self.logo = self.logo.step(card, right);
-        if let Err(e) = self.logo.save(card) {
+        let next = self.logo.step(card, right);
+        self.set_logo(next, now);
+    }
+
+    fn set_logo(&mut self, logo: BootLogo, now: f64) {
+        let Some(card) = &self.card else {
+            return;
+        };
+        if logo == self.logo {
+            return;
+        }
+        if let Err(e) = logo.save(card) {
             eprintln!("slot: spam: could not save the boot logo choice: {e}");
             return;
         }
-        // Two choices share one file, so the copy the launcher compares against is
-        // dropped and the next start installs whatever is chosen by then.
+        self.logo = logo;
+        // The copy the launcher compares against is dropped, so if the install below
+        // does not finish, the next start installs whatever is chosen by then.
         let _ = std::fs::remove_file(card.join(crate::bootlogo::INSTALLED_COPY));
         self.logo_due = Some(now + LOGO_REST_MS);
     }
@@ -829,21 +896,78 @@ mod tests {
         assert_eq!(menu.value(QuickRow::SleepOffAfter), Some(QuickValue::Hour1));
     }
 
+    /// A card with three of the shipped logos on it.
+    fn logo_card() -> tempfile::TempDir {
+        let card = card();
+        for logo in [BootLogo::Slot, BootLogo::Spam, BootLogo::Sunset] {
+            let file = card.path().join(logo.file());
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, b"BM").unwrap();
+        }
+        card
+    }
+
+    fn logo_text(menu: &SpamMenu) -> String {
+        let at = SPAM_TEXT_ROWS
+            .iter()
+            .position(|row| *row == QuickRow::BootLogo)
+            .unwrap();
+        menu.texts()[at].clone()
+    }
+
     #[test]
     fn the_logo_picker_saves_and_asks_for_a_fresh_install() {
-        let card = card();
+        let card = logo_card();
         let installed = card.path().join(crate::bootlogo::INSTALLED_COPY);
         std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
         std::fs::write(&installed, b"old").unwrap();
         let mut menu = SpamMenu::load(card.path());
-        assert_eq!(
-            menu.value(QuickRow::BootLogo),
-            Some(QuickValue::LogoSpamFull)
-        );
+        assert_eq!(logo_text(&menu), "Spam");
         menu.step(QuickRow::BootLogo, true, 0.0);
-        assert_eq!(menu.value(QuickRow::BootLogo), Some(QuickValue::LogoSlot));
-        assert_eq!(BootLogo::load(card.path()), BootLogo::Slot);
+        assert_eq!(logo_text(&menu), "Sunset");
+        assert_eq!(BootLogo::load(card.path()), BootLogo::Sunset);
         assert!(!installed.exists());
+    }
+
+    #[test]
+    fn browsing_the_preview_changes_nothing_until_a_logo_is_used() {
+        let card = logo_card();
+        let mut menu = SpamMenu::load(card.path());
+        assert_eq!(menu.logo_view(), None);
+        assert_eq!(menu.open(QuickRow::BootLogo, 0.0), Some(Entry::LogoPreview));
+        let view = menu.logo_view().unwrap();
+        assert_eq!(
+            (view.logo, view.in_use, view.bar),
+            (BootLogo::Spam, true, true)
+        );
+        menu.preview_step(true);
+        menu.preview_toggle_bar();
+        let view = menu.logo_view().unwrap();
+        assert_eq!(
+            (view.logo, view.in_use, view.bar),
+            (BootLogo::Sunset, false, false)
+        );
+        assert_eq!(BootLogo::load(card.path()), BootLogo::Spam);
+        menu.preview_close();
+        assert_eq!(menu.logo_view(), None);
+        assert_eq!(logo_text(&menu), "Spam");
+    }
+
+    #[test]
+    fn using_a_previewed_logo_saves_it_and_closes_the_preview() {
+        let card = logo_card();
+        let mut menu = SpamMenu::load(card.path());
+        menu.open(QuickRow::BootLogo, 0.0);
+        menu.preview_step(false);
+        menu.preview_use(0.0);
+        assert_eq!(menu.logo_view(), None);
+        assert_eq!(logo_text(&menu), "Slot");
+        assert_eq!(BootLogo::load(card.path()), BootLogo::Slot);
+        menu.open(QuickRow::BootLogo, 0.0);
+        assert!(
+            menu.logo_view().unwrap().bar,
+            "the bar is back on each visit"
+        );
     }
 
     #[test]

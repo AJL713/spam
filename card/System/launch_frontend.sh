@@ -108,14 +108,17 @@ echo "|/bin/sh $SYS/coresave.sh %p %s %e %t" > /proc/sys/kernel/core_pattern 2>/
 
 # Settings > System > Boot Logo writes boot_logo= to spam.conf. With nothing picked, the
 # user's own Config/bootlogo.bmp wins, then the shipped logo.
-case "$(sed -n 's/^boot_logo=//p' "$SD/Config/spam.conf" 2>/dev/null | tail -1)" in
-slot) logo="$SYS/bootlogos/slot.bmp" ;;
+# Every other shipped logo is System/bootlogos/<choice>.bmp.
+pick="$(sed -n 's/^boot_logo=//p' "$SD/Config/spam.conf" 2>/dev/null | tail -1)"
+case "$pick" in
 spam | spam_full) logo="$SYS/bootlogo.bmp" ;;
-*)
+*[!a-z_]* | "" | custom) logo="" ;;
+*) logo="$SYS/bootlogos/$pick.bmp" ;;
+esac
+if [ ! -f "$logo" ]; then
 	logo="$SD/Config/bootlogo.bmp"
 	[ -f "$logo" ] || logo="$SYS/bootlogo.bmp"
-	;;
-esac
+fi
 if [ -f "$logo" ] && ! cmp -s "$logo" "$SD/Cache/bootlogo.installed"; then
 	log "installing boot logo"
 	say "INSTALLING BOOT LOGO"

@@ -126,15 +126,36 @@ fn a_bad_wordmark_or_no_logo_to_measure_never_touches_the_partition() {
 
 #[test]
 fn the_shipped_wordmark_fits_every_panel_baseos_supports() {
-    let card = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../card/System/bootlogo.bmp"
-    ))
-    .unwrap();
-    let m = decode(&card).unwrap();
-    for panel in [(720, 480), (640, 480), (720, 720), (480, 640)] {
-        assert!(compose(&m, panel).is_some(), "{panel:?}");
+    let card = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../card"));
+    for logo in spam_settings::BootLogo::choices(card) {
+        let m = decode(&std::fs::read(card.join(logo.file())).unwrap()).unwrap();
+        for panel in [(720, 480), (640, 480), (720, 720), (480, 640)] {
+            assert!(compose(&m, panel).is_some(), "{logo:?} on {panel:?}");
+        }
     }
+}
+
+#[test]
+fn a_shipped_logo_previews_on_its_own_background() {
+    let card = card_with(&[(CARD_LOGO, &encode(&mark()))]);
+    let shown =
+        slot::bootlogo::preview(card.path(), spam_settings::BootLogo::Spam, (9, 5)).unwrap();
+    assert_eq!((shown.width, shown.height), (9, 5));
+    assert_eq!(shown.rgb[0], BG);
+    assert_eq!(shown.rgb[2 * 9 + 3], INK);
+}
+
+#[test]
+fn a_users_logo_previews_on_black_and_not_at_all_when_too_large() {
+    let card = card_with(&[(USER_LOGO, &encode(&mark()))]);
+    let custom = spam_settings::BootLogo::Custom;
+    let shown = slot::bootlogo::preview(card.path(), custom, (9, 5)).unwrap();
+    assert_eq!(shown.rgb[0], [0; 3]);
+    assert_eq!(shown.rgb[9 + 2], BG);
+    assert!(slot::bootlogo::preview(card.path(), custom, (4, 3)).is_none());
+    assert!(
+        slot::bootlogo::preview(card.path(), spam_settings::BootLogo::Sunset, (9, 5)).is_none()
+    );
 }
 
 fn card_with(logos: &[(&str, &[u8])]) -> tempfile::TempDir {

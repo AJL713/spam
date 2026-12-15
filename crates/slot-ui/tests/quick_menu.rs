@@ -228,6 +228,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Bluetooth,
             QuickRow::BtHeadset,
             QuickRow::Sleep,
+            QuickRow::BootLogo,
             QuickRow::Achievements,
             QuickRow::RaUsername,
             QuickRow::RaPassword,
@@ -344,10 +345,6 @@ fn the_values_read_as_the_menu_prints_them() {
             "8 hr",
             "12 hr",
             "24 hr",
-            "Slot",
-            "Spam",
-            "Spam Full Screen",
-            "Custom",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);
@@ -903,7 +900,7 @@ fn spam_pages_hang_off_system_and_tools() {
         }
     }
     assert_eq!(QuickRow::BootLogo.parent(), Some(QuickRow::System));
-    assert!(!QuickRow::BootLogo.opens());
+    assert!(QuickRow::BootLogo.opens());
     for row in slot_ui::SPAM_TEXT_ROWS {
         assert!(QuickRow::ALL.contains(&row));
     }

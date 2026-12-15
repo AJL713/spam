@@ -972,6 +972,7 @@ impl QuickRow {
                 | QuickRow::PlayBluetooth
                 | QuickRow::BtLink
                 | QuickRow::BtQuickPair
+                | QuickRow::BootLogo
                 | QuickRow::Shortcuts
                 | QuickRow::ScreenGba
                 | QuickRow::ScreenGbc
@@ -1136,14 +1137,10 @@ pub enum QuickValue {
     Hour8,
     Hour12,
     Hour24,
-    LogoSlot,
-    LogoSpam,
-    LogoSpamFull,
-    Custom,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 68] = [
+    pub const ALL: [QuickValue; 64] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1208,10 +1205,6 @@ impl QuickValue {
         QuickValue::Hour8,
         QuickValue::Hour12,
         QuickValue::Hour24,
-        QuickValue::LogoSlot,
-        QuickValue::LogoSpam,
-        QuickValue::LogoSpamFull,
-        QuickValue::Custom,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1323,10 +1316,6 @@ impl QuickValue {
             QuickValue::Hour8 => "8 hr",
             QuickValue::Hour12 => "12 hr",
             QuickValue::Hour24 => "24 hr",
-            QuickValue::LogoSlot => "Slot",
-            QuickValue::LogoSpam => "Spam",
-            QuickValue::LogoSpamFull => "Spam Full Screen",
-            QuickValue::Custom => "Custom",
         }
     }
 
@@ -1869,13 +1858,14 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 pub type FacePair = [(TexId, u32, u32); 2];
 
 /// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
-pub const SPAM_TEXT_ROWS: [QuickRow; 6] = [
+pub const SPAM_TEXT_ROWS: [QuickRow; 7] = [
     QuickRow::BtHeadset,
     QuickRow::BtLink,
     QuickRow::BtQuickPair,
     QuickRow::RaUsername,
     QuickRow::RaPassword,
     QuickRow::RaStatus,
+    QuickRow::BootLogo,
 ];
 
 pub struct QuickMenuFaces {

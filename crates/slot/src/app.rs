@@ -41,7 +41,7 @@ use crate::persist::{self, Snapshot};
 use crate::print_scene::{print_draws, Cue, PrintArtState, PrintFrame, PrintTextures};
 use crate::romm::{no_romm_jobs, PairFail, RommEvent, RommJob, RommJobs};
 use crate::server::{ServerNet, ServerPaper, ServerSession};
-use crate::spam_menu::{Entry, SpamMenu};
+use crate::spam_menu::{Entry, LogoView, SpamMenu};
 use crate::unwrap_scene::{unwrap_draws, UnwrapScene, UnwrapTextures};
 use crate::update::{
     no_update_jobs, Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs,
@@ -460,6 +460,8 @@ pub enum Phase {
         game: Option<usize>,
         at: usize,
     },
+    /// spam's boot logo preview: the whole screen as the next power-on will show it.
+    LogoPreview,
     NetworkPage {
         ssid: String,
         row: usize,
@@ -497,6 +499,14 @@ pub enum KeyboardFor {
     RommPort,
     Nickname,
     Spam(Entry),
+}
+
+/// Textures of the boot logo preview. `image` is None when the logo cannot be shown.
+#[derive(Clone, Copy)]
+pub struct LogoFaces {
+    pub image: Option<TexId>,
+    pub name: (TexId, u32, u32),
+    pub legend: (TexId, u32, u32),
 }
 
 pub struct NetLegends {
@@ -885,6 +895,7 @@ pub struct App {
     net_message: Option<slot_ui::NetFace>,
     net_icons: Option<slot_ui::NetIcons>,
     net_legends: Option<NetLegends>,
+    logo_faces: Option<LogoFaces>,
     forget_prompt: bool,
     forget_faces: Vec<(TexId, u32, u32)>,
     forgotten: Option<String>,
@@ -1110,6 +1121,7 @@ impl App {
             net_message: None,
             net_icons: None,
             net_legends: None,
+            logo_faces: None,
             forget_prompt: false,
             forget_faces: Vec::new(),
             forgotten: None,
@@ -6376,6 +6388,7 @@ impl App {
             Phase::NetworkPage { .. } => self.network_page_input(action),
             Phase::Headsets { at } => self.headsets_input(at, action),
             Phase::Trophies { game, at } => self.trophies_input(game, at, action),
+            Phase::LogoPreview => self.logo_preview_input(action),
             Phase::RommPair => self.pair_input(action),
             _ => {}
         }
@@ -6806,8 +6819,103 @@ impl App {
                 slot_ui::Layout::General,
                 "",
             ),
+            Some(Entry::LogoPreview) => self.phase = Phase::LogoPreview,
             None => {}
         }
+    }
+
+    /// The boot logo preview: left and right browse, A uses the logo on screen, X hides
+    /// the bar so only the logo is left, B goes back without changing anything.
+    fn logo_preview_input(&mut self, action: Action) {
+        match action {
+            Action::GbaDown(Btn::Left) => return self.spam.preview_step(false),
+            Action::GbaDown(Btn::Right) => return self.spam.preview_step(true),
+            Action::GbaDown(Btn::X) => return self.spam.preview_toggle_bar(),
+            Action::GbaDown(Btn::A) => self.spam.preview_use(self.clock),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => self.spam.preview_close(),
+            _ => return,
+        }
+        self.phase = Phase::QuickMenu {
+            row: QuickRow::BootLogo,
+        };
+    }
+
+    pub fn logo_view(&self) -> Option<LogoView> {
+        match self.phase {
+            Phase::LogoPreview => self.spam.logo_view(),
+            _ => None,
+        }
+    }
+
+    /// The previewed logo at the panel's own size, so it is drawn pixel for pixel.
+    pub fn logo_image(&self) -> Option<crate::bootlogo::Bmp> {
+        let (w, h) = slot_gfx::panel_pixels(self.panel);
+        self.spam.logo_image((w as usize, h as usize))
+    }
+
+    pub fn set_logo_faces(&mut self, faces: LogoFaces) {
+        self.logo_faces = Some(faces);
+    }
+
+    fn draw_logo_preview(&self, out: &mut Vec<Draw>) {
+        const BAR_H: f32 = 40.0;
+        const BAR_SCALE: f32 = 0.6;
+        const BAR_PAD: f32 = 16.0;
+        let canvas = self.canvas();
+        out.push(Draw::Rect {
+            x: 0.0,
+            y: 0.0,
+            w: canvas.w,
+            h: canvas.h,
+            colour: [0.0, 0.0, 0.0, 1.0],
+        });
+        let Some(faces) = &self.logo_faces else {
+            return;
+        };
+        if let Some(tex) = faces.image {
+            out.push(Draw::Tex {
+                x: 0.0,
+                y: 0.0,
+                w: canvas.w,
+                h: canvas.h,
+                tex,
+                alpha: 1.0,
+            });
+        }
+        if !self.spam.logo_view().is_some_and(|view| view.bar) {
+            return;
+        }
+        let top = canvas.h - BAR_H;
+        out.push(Draw::Rect {
+            x: 0.0,
+            y: top,
+            w: canvas.w,
+            h: BAR_H,
+            colour: [0.0, 0.0, 0.0, 0.75],
+        });
+        let (name, name_w, name_h) = faces.name;
+        let (legend, legend_w, legend_h) = faces.legend;
+        // Both are set at the menu's text size and drawn smaller, so the name and the
+        // buttons share one thin line; a narrow panel shrinks them further to fit.
+        let room = canvas.w - 3.0 * BAR_PAD;
+        let k = (room / (name_w + legend_w) as f32).min(BAR_SCALE);
+        let mut put = |tex, x: f32, w: u32, h: u32| {
+            out.push(Draw::Tex {
+                x,
+                y: top + (BAR_H - h as f32 * k) / 2.0,
+                w: w as f32 * k,
+                h: h as f32 * k,
+                tex,
+                alpha: 1.0,
+            })
+        };
+        put(name, BAR_PAD, name_w, name_h);
+        put(
+            legend,
+            canvas.w - BAR_PAD - legend_w as f32 * k,
+            legend_w,
+            legend_h,
+        );
     }
 
     /// A change can hide the row the pointer is on, such as Found once a headset pairs.
@@ -8601,6 +8709,7 @@ impl App {
                 | Phase::NetworkPage { .. }
                 | Phase::Headsets { .. }
                 | Phase::Trophies { .. }
+                | Phase::LogoPreview
                 | Phase::RommPair
                 | Phase::Polaroids { .. }
                 | Phase::SetClock { .. }
@@ -8892,6 +9001,7 @@ impl App {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
+            Phase::LogoPreview => return self.draw_logo_preview(out),
             Phase::RommPair => {
                 self.draw_pair(out);
                 return self.hud.draw(self.canvas(), self.now(), out);

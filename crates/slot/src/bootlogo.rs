@@ -114,16 +114,34 @@ pub fn compose(wordmark: &Bmp, (width, height): (usize, usize)) -> Option<Bmp> {
     } else {
         wordmark
     };
+    centred(mark, (width, height), *mark.rgb.first()?)
+}
+
+/// `mark` in the middle of a `width` by `height` image of one colour, when it fits.
+fn centred(mark: &Bmp, (width, height): (usize, usize), fill: [u8; 3]) -> Option<Bmp> {
     if mark.width > width || mark.height > height {
         return None;
     }
-    let mut rgb = vec![*mark.rgb.first()?; width * height];
+    let mut rgb = vec![fill; width * height];
     let (x0, y0) = ((width - mark.width) / 2, (height - mark.height) / 2);
     for y in 0..mark.height {
         let at = (y0 + y) * width + x0;
         rgb[at..at + mark.width].copy_from_slice(&mark.rgb[y * mark.width..(y + 1) * mark.width]);
     }
     Some(Bmp { width, height, rgb })
+}
+
+/// How a choice looks at power-on, upright, for the picker's preview. A shipped wordmark
+/// sits on its own background; a user's file is shown as the boot loader shows it, in
+/// the middle of a black screen. None when the file is missing, is not a 24-bit bmp or
+/// is larger than the screen, which are the cases that show no logo at power-on.
+pub fn preview(card: &Path, pick: BootLogo, screen: (usize, usize)) -> Option<Bmp> {
+    let mark = decode(&fs::read(card.join(pick.file())).ok()?)?;
+    let fill = match pick.fills_panel() {
+        true => *mark.rgb.first()?,
+        false => [0; 3],
+    };
+    centred(&mark, screen, fill)
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
