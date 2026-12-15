@@ -41,8 +41,8 @@ pub struct NetworkList<'a> {
 }
 
 /// A long list shown one page at a time. Every page is laid out as `rows` rows with the
-/// message on a line of its own under them, so a short page, or a row with nothing to say,
-/// leaves the others where they were.
+/// message in a space of its own under them, two rows tall, so a short page, or a row with
+/// nothing to say, leaves the others where they were.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NetPaged {
     /// Rows a full page holds.
@@ -53,10 +53,25 @@ pub struct NetPaged {
     pub total: usize,
 }
 
-/// The top of row `at` of a paged list. Row `paged.rows` is the message line.
+/// Rows the message of a paged list is given.
+pub const NET_NOTE_ROWS: usize = 2;
+
+/// The top of row `at` of a paged list. Row `paged.rows` is where the message starts.
 pub fn net_paged_top(canvas: Canvas, paged: NetPaged, at: usize) -> f32 {
-    let rows = QUICK_PITCH * (paged.rows + 1) as f32;
+    let rows = QUICK_PITCH * (paged.rows + NET_NOTE_ROWS) as f32;
     (legend_y(canvas) - rows) / 2.0 + QUICK_PITCH * at as f32
+}
+
+/// The room a row's label has beside its value, so the label can be cut to fit and every
+/// row keeps one size of type.
+pub fn net_label_room(canvas: Canvas, value: Option<&str>) -> f32 {
+    let right = canvas.w - QUICK_EDGE;
+    match value {
+        Some(value) => {
+            right - crate::quick_text_width(value).ceil() - QUICK_VALUE_GAP - QUICK_LABEL_X
+        }
+        None => right - QUICK_LABEL_X,
+    }
 }
 
 pub const GLYPH_GAP: f32 = 12.0;
@@ -210,7 +225,7 @@ impl NetworkList<'_> {
         let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
         let count = match self.paged {
-            Some(paged) => paged.rows + 1,
+            Some(paged) => paged.rows + NET_NOTE_ROWS,
             None => self.lines.len() + self.message.is_some() as usize,
         };
         let (start, len) = match self.paged {
@@ -224,9 +239,13 @@ impl NetworkList<'_> {
         for at in start..start + len {
             let top = row_top(at);
             let Some(line) = self.lines.get(at) else {
-                // A short page leaves its empty rows blank; the message keeps the last line.
-                if let Some(message) = self.message.filter(|_| at + 1 == count) {
-                    let y = top + TYPE_DROP + (MENU_H as f32 - message.2 as f32) / 2.0;
+                // A short page leaves its empty rows blank; the message keeps its own space.
+                let (first, tall) = match self.paged {
+                    Some(paged) => (paged.rows, QUICK_PITCH * NET_NOTE_ROWS as f32),
+                    None => (at, MENU_H as f32),
+                };
+                if let Some(message) = self.message.filter(|_| at == first) {
+                    let y = top + TYPE_DROP + (tall - message.2 as f32) / 2.0;
                     push(out, message, self.canvas.centred(message.1 as f32), y);
                 }
                 continue;

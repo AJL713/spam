@@ -113,9 +113,9 @@ pub use link_art::{
     PLUG_TIP_X, PLUG_W, PORT_H, PORT_W, PORT_Y,
 };
 pub use network_menu::{
-    bars_rect, lock_rect, net_bars_face, net_lock_face, net_paged_top, net_row_top, net_window,
-    pair_face, pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetPaged, NetworkList,
-    PairScreen, PairSlot, PAIR_QR,
+    bars_rect, lock_rect, net_bars_face, net_label_room, net_lock_face, net_paged_top, net_row_top,
+    net_window, pair_face, pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetPaged,
+    NetworkList, PairScreen, PairSlot, PAIR_QR,
 };
 pub use plate::{
     arrows_hint_coloured, arrows_hint_face, arrows_hint_width, cap_width, hint_coloured, hint_face,
@@ -134,10 +134,11 @@ pub use quick_menu::{
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
-    quick_row_top, quick_row_top_at, quick_scroll, quick_value_face, quick_warning_value_face,
-    quick_window, repair_legends, small_prompt_legends, studio_legend, update_legends,
-    visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll, QuickValue,
-    StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE, SPAM_TEXT_ROWS,
+    quick_row_top, quick_row_top_at, quick_scroll, quick_text_width, quick_text_within,
+    quick_value_face, quick_warning_value_face, quick_window, repair_legends, small_prompt_legends,
+    studio_legend, update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow,
+    QuickScroll, QuickValue, StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
+    SPAM_TEXT_ROWS,
 };
 pub use rebuild::{headline_face, rebuild_count_face, rebuild_title_face, RebuildScreen};
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};

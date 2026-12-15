@@ -14809,7 +14809,9 @@ impl App {
                 })
             }
             Phase::Headsets { at } => Some(self.spam.headset_screen(*at)),
-            Phase::Trophies { game, at } => Some(self.spam.achievement_screen(*game, *at)),
+            Phase::Trophies { game, at } => {
+                Some(self.spam.achievement_screen(*game, *at, self.canvas()))
+            }
             _ => None,
         }
     }
