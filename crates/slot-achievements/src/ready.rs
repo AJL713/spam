@@ -67,7 +67,7 @@ impl Readiness {
     }
 }
 
-fn account_dir(root: &Path) -> Option<PathBuf> {
+pub(crate) fn account_dir(root: &Path) -> Option<PathBuf> {
     let config = storage::Config::read(&root.join("Config/retroachievements.toml")).ok()?;
     if !config.enabled || config.username.trim().is_empty() {
         return None;

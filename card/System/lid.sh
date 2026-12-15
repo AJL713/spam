@@ -7,6 +7,8 @@ SLOT_STATE="${AGS_SLOT_STATE:-$SD/Config/slot.state}"
 POWER_CONF="${AGS_POWER_CONF:-$SD/Config/power.conf}"
 TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
 CLOSED="${AGS_LID_CLOSED:-/run/slot-lid.closed}"
+# slot keeps this file while it stays awake to finish a RetroAchievements sync.
+BUSY="${AGS_SYNC_BUSY:-/run/spam-sync.busy}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
 INTERVAL="${AGS_LID_INTERVAL:-5}"
 GRACE="${AGS_LID_GRACE:-60}"
@@ -60,6 +62,11 @@ check() {
 		return 1
 	fi
 	t="$(now)"
+	# The lid time starts when the sync ends. A file older than 20 minutes is a leftover.
+	if [ -n "$(find "$BUSY" -mmin -20 2>/dev/null)" ]; then
+		echo "$t" > "$CLOSED"
+		return 1
+	fi
 	if [ ! -s "$CLOSED" ]; then
 		echo "$t" > "$CLOSED"
 		return 1

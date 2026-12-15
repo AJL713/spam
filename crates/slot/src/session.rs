@@ -385,6 +385,14 @@ impl Session {
             self.achievements.network_available();
         }
         self.wifi_up = up;
+        // Here and not with the achievement faces: a closed lid still needs to hear that
+        // the sync ended, and nothing is drawn then.
+        self.app.set_achievement_status(
+            self.achievements.sync_status(),
+            self.achievements.sync_progress(),
+            self.achievements.cache_generation(),
+            self.achievements.sync_pending(),
+        );
         self.sink.hold_open(self.app.headphones());
         crate::audio::bt::want_volume(self.app.output_volume());
         if let Some(emu) = &self.emu {

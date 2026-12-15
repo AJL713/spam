@@ -9,6 +9,9 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, Spam, Spam Full Screen, or Custom when `Config/bootlogo.bmp` exists | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
+| Tools | RetroAchievements | View Achievements | reads `Saves/RetroAchievements` |
+| Tools | RetroAchievements | Sync Before Sleep | `Config/power.conf` (`sync_before_sleep`) |
+| Tools | RetroAchievements | Progress on Shelf | `Config/spam.conf` (`ra_shelf_progress`) |
 
 The code lives in `crates/spam-settings` (the files), `crates/slot/src/spam_menu.rs` (the
 rows) and `crates/slot-achievements/src/account.rs` (the account file). slot's own menu
@@ -48,6 +51,20 @@ code only forwards the new rows there.
   that fails is removed, so it is not listed and nothing reconnects to it. The background
   reconnect also waits while a search or pairing runs.
 
+- **View Achievements** lists every game whose achievements are downloaded to the card,
+  with earned over total. A opens a game: each achievement is Earned, To Upload (earned
+  offline, not yet sent) or Locked, and the line under the list says how to earn it. It
+  reads the files on the card, so it works offline.
+- **Sync Before Sleep** (on by default). slot turns Wi-Fi off when the lid closes, which
+  used to cut every sync short. With this on, a lid that closes while achievements are
+  still being sent or downloaded keeps Wi-Fi up and holds the sleep back: slot keeps the
+  file `/run/spam-sync.busy`, and `sleep.sh` and `lid.sh` wait while it exists. The wait
+  ends when the sync does, after 45 seconds without a Wi-Fi connection, or after 10
+  minutes. It never starts with Wi-Fi off or no saved network.
+- **Progress on Shelf** (on by default) prints earned over total, such as `12/75`, under
+  the selected game once its achievements are downloaded. No number means not downloaded
+  yet. It is separate from slot's Show Titles: with both on the line reads `TITLE  12/75`.
+
 ## Test on the device
 
 1. Settings, System: Bluetooth Audio, Sleep and Boot Logo are listed. Tools lists
@@ -64,3 +81,9 @@ code only forwards the new rows there.
    menu button's Settings > Bluetooth shows the switch and the headset's name.
 6. RetroAchievements: Status shows Signed In with the existing account. Change Username,
    see Restart to Apply, then set it back.
+7. Achievements: open View Achievements, check a game you have played shows the right
+   count, and open it. On the shelf the same count sits under that game. Turn Progress on
+   Shelf off and it goes.
+8. Sync Before Sleep: on the shelf with Wi-Fi connected and Status showing Syncing, close
+   the lid. Open it a few minutes later: the percentage has moved on. `Logs/ags-shutdown-trace.log`
+   has a line `stayed awake NNs for RetroAchievements`.

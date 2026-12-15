@@ -7,7 +7,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 setup() {
-	rm -rf "$TMP/psy" "$TMP/bin" "$TMP"/*.log "$TMP/closed" "$TMP/slot.state"
+	rm -rf "$TMP/psy" "$TMP/bin" "$TMP/busy" "$TMP"/*.log "$TMP/closed" "$TMP/slot.state"
 	mkdir -p "$TMP/psy" "$TMP/bin"
 	for tool in rmmod sync poweroff; do
 		printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$tool" "$TMP/calls.log" > "$TMP/bin/$tool"
@@ -26,7 +26,7 @@ at() {
 
 tick() {
 	AGS_PSY="$TMP/psy" AGS_SLOT_STATE="$TMP/slot.state" AGS_TRACE="$TMP/trace.log" \
-		AGS_LID_CLOSED="$TMP/closed" AGS_UPTIME="$TMP/uptime" \
+		AGS_LID_CLOSED="$TMP/closed" AGS_SYNC_BUSY="$TMP/busy" AGS_UPTIME="$TMP/uptime" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_SYNC="$TMP/bin/sync" AGS_POWEROFF="$TMP/bin/poweroff" \
 		AGS_WIFI_WAIT="${WIFI_WAIT:-5}" sh "$SCRIPT" once
 }
@@ -120,6 +120,34 @@ echo "off_after_min=120" > "$TMP/power.conf"
 [ "$(conf)" = 120 ] || fail "power.conf did not override the lid setting"
 echo "off_after_min=soon" > "$TMP/power.conf"
 [ "$(conf)" = 10 ] || fail "a bad off_after_min was not ignored"
+
+# While slot finishes an achievements sync the lid time does not run.
+setup
+lid 0
+at 100
+tick
+: > "$TMP/busy"
+at 400
+tick
+off && fail "powered off during an achievements sync"
+rm -f "$TMP/busy"
+at 500
+tick
+off && fail "the lid time did not start again after the sync"
+at 640
+tick
+off || fail "did not power off 4 minutes after the sync ended"
+
+# A leftover file from a slot that died is ignored.
+setup
+lid 0
+at 100
+tick
+: > "$TMP/busy"
+touch -d '1 hour ago' "$TMP/busy"
+at 340
+tick
+off || fail "an old sync file kept the device on"
 
 if sh "$SCRIPT" bogus 2>/dev/null; then
 	fail "an unknown subcommand exited 0"

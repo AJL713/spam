@@ -5,6 +5,7 @@ mod badges;
 mod core;
 mod library;
 mod network;
+mod progress;
 mod ready;
 mod runtime;
 mod storage;
@@ -19,6 +20,7 @@ use std::time::{Duration, Instant};
 
 pub use account::Account;
 pub use badges::{load_badge, BadgeImage};
+pub use progress::{progress, Earned, Entry, GameProgress, Progress};
 pub use ready::Readiness;
 use slot_retro::{AchievementMemory, RetroCore};
 use storage::{Config, Store, Unlock};

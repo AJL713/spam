@@ -233,7 +233,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::RaPassword,
             QuickRow::PlayBluetooth,
             QuickRow::BtLink,
-            QuickRow::BtQuickPair
+            QuickRow::BtQuickPair,
+            QuickRow::RaList
         ]
     );
     for page in [

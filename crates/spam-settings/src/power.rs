@@ -19,6 +19,8 @@ pub struct PowerConf {
     pub lid_wake: bool,
     /// Let slot move the CPU governor between schedutil and performance.
     pub cpu_scaling: bool,
+    /// Stay awake with the lid shut until RetroAchievements has finished syncing.
+    pub sync_before_sleep: bool,
 }
 
 impl Default for PowerConf {
@@ -28,8 +30,23 @@ impl Default for PowerConf {
             off_after_min: None,
             lid_wake: false,
             cpu_scaling: true,
+            sync_before_sleep: true,
         }
     }
+}
+
+/// The file slot keeps while it stays awake for a sync. `sleep.sh` and `lid.sh` wait on it.
+pub fn sync_busy_file() -> PathBuf {
+    let run = std::env::var_os("AGS_RUN").unwrap_or_else(|| "/run".into());
+    PathBuf::from(run).join("spam-sync.busy")
+}
+
+/// Creates or removes the busy file. A failure only means the scripts do not wait.
+pub fn set_sync_busy(file: &Path, busy: bool) {
+    let _ = match busy {
+        true => std::fs::write(file, b""),
+        false => std::fs::remove_file(file),
+    };
 }
 
 fn path(card: &Path) -> PathBuf {
@@ -53,6 +70,7 @@ impl PowerConf {
                 .filter(|m| (1..=MAX_OFF_AFTER_MIN).contains(m)),
             lid_wake: is("lid_wake", "on"),
             cpu_scaling: !is("cpu_scaling", "off"),
+            sync_before_sleep: !is("sync_before_sleep", "off"),
         }
     }
 
@@ -79,6 +97,11 @@ impl PowerConf {
                 "cpu_scaling",
                 (self.cpu_scaling != default.cpu_scaling).then(|| flag(self.cpu_scaling)),
             ),
+            (
+                "sync_before_sleep",
+                (self.sync_before_sleep != default.sync_before_sleep)
+                    .then(|| flag(self.sync_before_sleep)),
+            ),
         ] {
             text = conf::set(&text, key, value);
         }
@@ -97,8 +120,9 @@ mod tests {
 
     #[test]
     fn it_reads_what_the_scripts_read() {
-        let conf =
-            PowerConf::parse("suspend=off\noff_after_min=120\nlid_wake=on\ncpu_scaling=off\n");
+        let conf = PowerConf::parse(
+            "suspend=off\noff_after_min=120\nlid_wake=on\ncpu_scaling=off\nsync_before_sleep=off\n",
+        );
         assert_eq!(
             conf,
             PowerConf {
@@ -106,6 +130,7 @@ mod tests {
                 off_after_min: Some(120),
                 lid_wake: true,
                 cpu_scaling: false,
+                sync_before_sleep: false,
             }
         );
     }

@@ -11,6 +11,11 @@
 #   suspend=off         keep slot's old behaviour, awake with the screen off
 #   off_after_min=120   minutes asleep before powering off (default: slot's lid setting)
 #   lid_wake=on         let opening the lid wake the device (uses more power asleep)
+#
+# While slot is still sending or fetching RetroAchievements it keeps the file
+# /run/spam-sync.busy, and this script stays awake until the file goes. slot removes it
+# when the sync ends, when Wi-Fi does not come up, or after its own time limit; the limit
+# here only covers a slot that stopped answering.
 set -u
 
 SD="${SLOT_ROOT:-/mnt/sdcard}"
@@ -29,6 +34,8 @@ SLEPT_S="${AGS_SLEEP_SLEPT_S:-5}"
 ALSACTL="${AGS_ALSACTL:-alsactl}"
 SYNC="${AGS_SYNC:-sync}"
 SLEEP="${AGS_SLEEP:-sleep}"
+BUSY="${AGS_SYNC_BUSY:-$RUN/spam-sync.busy}"
+SYNC_MAX="${AGS_SYNC_MAX:-900}"
 MIXER="$RUN/slot-sleep.asound"
 PIDFILE="$RUN/slot-sleep.pid"
 
@@ -104,6 +111,18 @@ slumber() {
 	done
 }
 
+# 1: the lid opened while waiting.
+wait_for_sync() {
+	synced=0
+	while [ -e "$BUSY" ] && [ "$synced" -lt "$SYNC_MAX" ]; do
+		lid_shut || return 1
+		$SLEEP 1
+		synced=$((synced + 1))
+	done
+	[ "$synced" -gt 0 ] && log "stayed awake ${synced}s for RetroAchievements"
+	return 0
+}
+
 main() {
 	[ "$(conf suspend)" = off ] && return 0
 	[ -f "$RUN/slotlink.session" ] && return 0
@@ -120,6 +139,7 @@ main() {
 		waited=$((waited + 1))
 	done
 	lid_shut || return 0
+	wait_for_sync || return 0
 
 	minutes="$(sh "$SYS/lid.sh" minutes)"
 	deadline=$(($(clock) + minutes * 60))

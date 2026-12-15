@@ -194,6 +194,10 @@ const WIFI_SETTLE_MS: Millis = 2_000;
 const STUDIO_SLIDE_MS: f32 = 240.0;
 const WIFI_SAMPLE_MS: Millis = 5000;
 const WIFI_RETRY_MS: Millis = 60_000;
+/// Longest a closed lid waits for the achievement sync before sleeping anyway.
+const SYNC_HOLD_MAX_MS: Millis = 600_000;
+/// How long that wait gives Wi-Fi to connect before giving up.
+const SYNC_WIFI_WAIT_MS: Millis = 45_000;
 const WIFI_PROBE_MS: Millis = 1_000;
 const SUMMARY_WAIT_MS: f64 = 1500.0;
 const SLIP_SHUFFLE_PX: f32 = 28.0;
@@ -449,6 +453,11 @@ pub enum Phase {
     },
     /// spam's list of Bluetooth headsets, drawn like the Wi-Fi network list.
     Headsets {
+        at: usize,
+    },
+    /// spam's achievement list: the games, or one game's achievements once it is opened.
+    Trophies {
+        game: Option<usize>,
         at: usize,
     },
     NetworkPage {
@@ -811,6 +820,12 @@ pub struct App {
     power: Option<Power>,
     dozed_at: Millis,
     woke_on_press: bool,
+    /// The achievement workers still have something to send or fetch.
+    sync_pending: bool,
+    /// When the closed lid began waiting for that sync. `None` when it is not waiting.
+    sync_hold: Option<Millis>,
+    /// The file that tells the sleep scripts to wait.
+    sync_busy: Option<PathBuf>,
     autosave_at: Millis,
     resume_at: Millis,
     loading: Option<LoadingMark>,
@@ -1349,6 +1364,9 @@ impl App {
             power: None,
             dozed_at: 0,
             woke_on_press: false,
+            sync_pending: false,
+            sync_hold: None,
+            sync_busy: None,
             autosave_at: AUTOSAVE_MS,
             resume_at: RESUME_MS,
             loading: None,
@@ -1396,6 +1414,9 @@ impl App {
         tell_libc_the_zone(app.state.zone);
         app.romm = crate::romm::RommConf::load(root);
         app.spam = SpamMenu::load(root);
+        if cfg!(feature = "device") {
+            app.set_sync_busy_file(spam_settings::power::sync_busy_file());
+        }
         app.gifts = crate::romm::Gifts::load(root);
         app.carousel = read_carousel(root);
         app.shortcuts = read_shortcuts(root);
@@ -2988,6 +3009,9 @@ impl App {
             | QuickRow::RaUsername
             | QuickRow::RaPassword
             | QuickRow::RaStatus
+            | QuickRow::RaList
+            | QuickRow::RaSyncWait
+            | QuickRow::RaShelf
             | QuickRow::RommServer
             | QuickRow::KidShelf
             | QuickRow::Nickname
@@ -3992,12 +4016,16 @@ impl App {
         }
     }
 
+    /// The line under the shelf: the game's title, its achievement progress, or both.
+    /// Each has its own setting.
     pub fn title_text(&self) -> Option<String> {
-        if !self.state.show_titles {
-            return None;
-        }
         let shelf = self.shelf();
-        shelf.carts.get(shelf.index).map(slot_ui::label_text)
+        let cart = shelf.carts.get(shelf.index)?;
+        let title = self.state.show_titles.then(|| slot_ui::label_text(cart));
+        match (title, self.spam.shelf_mark(&cart.rom)) {
+            (Some(title), Some(mark)) => Some(format!("{title}  {mark}")),
+            (title, mark) => title.or(mark),
+        }
     }
 
     pub fn set_shelf_title_face(&mut self, face: TexId, w: u32) {
@@ -4009,7 +4037,7 @@ impl App {
     }
 
     fn title_alpha(&self) -> f32 {
-        if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
+        if self.title_text().is_none() || (self.name_pending && self.slot_text().is_some()) {
             return 0.0;
         }
         let named = self.shelf_named.map(|at| self.now().saturating_sub(at));
@@ -6347,6 +6375,7 @@ impl App {
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
             Phase::Headsets { at } => self.headsets_input(at, action),
+            Phase::Trophies { game, at } => self.trophies_input(game, at, action),
             Phase::RommPair => self.pair_input(action),
             _ => {}
         }
@@ -6609,6 +6638,10 @@ impl App {
                 self.spam.open_headsets();
                 self.phase = Phase::Headsets { at: 0 };
             }
+            QuickRow::RaList => {
+                self.spam.open_achievements(self.clock);
+                self.phase = Phase::Trophies { game: None, at: 0 };
+            }
             QuickRow::BtPower
             | QuickRow::BtLink
             | QuickRow::BtQuickPair
@@ -6621,7 +6654,9 @@ impl App {
             | QuickRow::RaEnabled
             | QuickRow::RaUsername
             | QuickRow::RaPassword
-            | QuickRow::RaStatus => self.open_spam_row(row),
+            | QuickRow::RaStatus
+            | QuickRow::RaSyncWait
+            | QuickRow::RaShelf => self.open_spam_row(row),
             QuickRow::Screen
             | QuickRow::ScreenGeneral
             | QuickRow::Game
@@ -6791,7 +6826,8 @@ impl App {
         let page_open = self.in_game_menu.is_some()
             || matches!(self.phase, Phase::Headsets { .. })
             || matches!(self.phase, Phase::QuickMenu { row } if row.page() == QuickRow::BLUETOOTH);
-        self.spam.tick(self.clock, page_open);
+        let on_shelf = self.seated_cart().is_none();
+        self.spam.tick(self.clock, page_open, on_shelf);
         self.keep_quick_row_shown();
     }
 
@@ -6806,8 +6842,111 @@ impl App {
         self.quick_spam_faces = faces;
     }
 
-    pub fn set_achievement_status(&mut self, status: slot_achievements::SyncStatus) {
-        self.spam.set_sync(status);
+    /// What the achievement workers report, every frame.
+    pub fn set_achievement_status(
+        &mut self,
+        status: slot_achievements::SyncStatus,
+        percent: Option<u8>,
+        cached: u64,
+        pending: bool,
+    ) {
+        self.spam.set_sync(status, percent, cached, pending);
+        self.sync_pending = pending;
+    }
+
+    pub fn set_sync_busy_file(&mut self, file: PathBuf) {
+        // A file left by a slot that was killed must not hold the next sleep up.
+        spam_settings::power::set_sync_busy(&file, false);
+        self.sync_busy = Some(file);
+    }
+
+    /// Whether a lid closing now should stay awake for the achievement sync. Only when
+    /// Wi-Fi can come up: without it nothing would ever finish.
+    fn sync_hold_wanted(&self) -> bool {
+        self.sync_pending
+            && self.spam.sync_before_sleep()
+            && !self.state.wifi_off
+            && self.has_saved()
+            && !self.link_active()
+            && !self.shutting_down()
+    }
+
+    pub fn sync_holding(&self) -> bool {
+        self.sync_hold.is_some()
+    }
+
+    fn begin_sync_hold(&mut self) {
+        if !self.sync_hold_wanted() {
+            return;
+        }
+        self.sync_hold = Some(self.now());
+        if let Some(file) = &self.sync_busy {
+            spam_settings::power::set_sync_busy(file, true);
+        }
+    }
+
+    fn end_sync_hold(&mut self) {
+        if self.sync_hold.take().is_none() {
+            return;
+        }
+        if let Some(file) = &self.sync_busy {
+            spam_settings::power::set_sync_busy(file, false);
+        }
+        // The lid's power-off time counts from here, not from when the lid closed.
+        self.dozed_at = self.now();
+    }
+
+    fn tick_sync_hold(&mut self) {
+        let Some(since) = self.sync_hold else {
+            return;
+        };
+        let waited = self.now().saturating_sub(since);
+        let keep = matches!(self.phase, Phase::Doze { .. })
+            && self.sync_hold_wanted()
+            && waited < SYNC_HOLD_MAX_MS
+            && (self.wifi_up() || waited < SYNC_WIFI_WAIT_MS);
+        if !keep {
+            self.end_sync_hold();
+        }
+    }
+
+    /// The achievement list: up and down move, A opens a game, B goes back.
+    fn trophies_input(&mut self, game: Option<usize>, at: usize, action: Action) {
+        let n = self.spam.achievement_rows(game);
+        let at = at.min(n - 1);
+        let to = match action {
+            Action::GbaDown(Btn::Up) => (at + n - 1) % n,
+            Action::GbaDown(Btn::Down) => (at + 1) % n,
+            Action::GbaDown(Btn::A) if self.spam.achievement_opens(game) => {
+                self.phase = Phase::Trophies {
+                    game: Some(at),
+                    at: 0,
+                };
+                return;
+            }
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                self.phase = match game {
+                    Some(game) => Phase::Trophies {
+                        game: None,
+                        at: game,
+                    },
+                    None => Phase::QuickMenu {
+                        row: QuickRow::RaList,
+                    },
+                };
+                return;
+            }
+            _ => return,
+        };
+        self.phase = Phase::Trophies { game, at: to };
+    }
+
+    /// A line of free text under the list, for screens whose message is not a fixed one.
+    pub fn network_detail(&self) -> Option<String> {
+        match self.phase {
+            Phase::Trophies { game, at } => self.spam.achievement_detail(game, at),
+            _ => None,
+        }
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
@@ -7162,6 +7301,9 @@ impl App {
             | QuickRow::RaUsername
             | QuickRow::RaPassword
             | QuickRow::RaStatus
+            | QuickRow::RaList
+            | QuickRow::RaSyncWait
+            | QuickRow::RaShelf
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -7846,6 +7988,7 @@ impl App {
                 self.in_game_menu = Some(QuickRow::Resume);
             }
         }
+        self.tick_sync_hold();
         if self.doze_expired() {
             self.on_doze_timeout();
         }
@@ -8457,6 +8600,7 @@ impl App {
                 | Phase::NetworkScan { .. }
                 | Phase::NetworkPage { .. }
                 | Phase::Headsets { .. }
+                | Phase::Trophies { .. }
                 | Phase::RommPair
                 | Phase::Polaroids { .. }
                 | Phase::SetClock { .. }
@@ -8743,7 +8887,8 @@ impl App {
             Phase::Networks { .. }
             | Phase::NetworkScan { .. }
             | Phase::NetworkPage { .. }
-            | Phase::Headsets { .. } => {
+            | Phase::Headsets { .. }
+            | Phase::Trophies { .. } => {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -11076,7 +11221,7 @@ impl App {
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
-        if !self.updating() {
+        if !self.updating() && !self.sync_hold_wanted() {
             self.release_radio();
         }
         if self.link_active() {
@@ -11109,6 +11254,8 @@ impl App {
         self.polaroids = None;
         self.phase = Phase::Doze { cart };
         self.dozed_at = self.now();
+        // Before the sleep script starts, so it finds the file that tells it to wait.
+        self.begin_sync_hold();
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
             power.on_close();
@@ -11116,6 +11263,7 @@ impl App {
     }
 
     fn wake(&mut self) {
+        self.end_sync_hold();
         let Phase::Doze { cart } = &mut self.phase else {
             return;
         };
@@ -11451,6 +11599,10 @@ impl App {
     }
 
     fn wifi_wanted(&self) -> bool {
+        if self.sync_hold.is_some() {
+            // The lid is shut and the game is paused, so a scan cannot stall it.
+            return true;
+        }
         if self.seated_cart().is_some() {
             // A game keeps a connection it already has, so RetroAchievements stay online, but
             // never starts one: a scan while playing can stall frames.
@@ -14509,6 +14661,7 @@ impl App {
                 })
             }
             Phase::Headsets { at } => Some(self.spam.headset_screen(*at)),
+            Phase::Trophies { game, at } => Some(self.spam.achievement_screen(*game, *at)),
             _ => None,
         }
     }
@@ -14542,6 +14695,7 @@ impl App {
                 }
             }
             Phase::Headsets { at } => self.spam.headset_action(*at),
+            Phase::Trophies { game, .. } => self.spam.achievement_opens(*game).then_some("Open"),
             _ => None,
         }
     }
@@ -15570,7 +15724,7 @@ impl App {
     }
 
     fn doze_expired(&self) -> bool {
-        if self.link_active() {
+        if self.link_active() || self.sync_hold.is_some() {
             return false;
         }
         let (Phase::Doze { .. }, Some(power)) = (&self.phase, &self.power) else {

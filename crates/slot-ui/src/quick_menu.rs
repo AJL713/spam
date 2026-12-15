@@ -166,10 +166,16 @@ pub enum QuickRow {
     BtLink,
     /// In-game: search and pair the headset that is in pairing mode.
     BtQuickPair,
+    /// Opens the list of games and their achievements.
+    RaList,
+    /// Stay awake with the lid shut until achievements have synced.
+    RaSyncWait,
+    /// Show each game's earned count on the shelf.
+    RaShelf,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 152 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 155 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -324,6 +330,9 @@ impl QuickRow {
         QuickRow::PlayBluetooth,
         QuickRow::BtLink,
         QuickRow::BtQuickPair,
+        QuickRow::RaList,
+        QuickRow::RaSyncWait,
+        QuickRow::RaShelf,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -384,11 +393,14 @@ impl QuickRow {
         QuickRow::SleepCpuScaling,
     ];
 
-    pub const ACHIEVEMENTS: [QuickRow; 4] = [
+    pub const ACHIEVEMENTS: [QuickRow; 7] = [
         QuickRow::RaEnabled,
         QuickRow::RaUsername,
         QuickRow::RaPassword,
         QuickRow::RaStatus,
+        QuickRow::RaList,
+        QuickRow::RaSyncWait,
+        QuickRow::RaShelf,
     ];
 
     pub const ROMM: [QuickRow; 8] = [
@@ -632,7 +644,10 @@ impl QuickRow {
             QuickRow::RaEnabled
             | QuickRow::RaUsername
             | QuickRow::RaPassword
-            | QuickRow::RaStatus => &QuickRow::ACHIEVEMENTS,
+            | QuickRow::RaStatus
+            | QuickRow::RaList
+            | QuickRow::RaSyncWait
+            | QuickRow::RaShelf => &QuickRow::ACHIEVEMENTS,
             QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server | QuickRow::Achievements => {
                 &QuickRow::NETWORK
             }
@@ -843,6 +858,9 @@ impl QuickRow {
             QuickRow::RaUsername => "Username",
             QuickRow::RaPassword => "Password",
             QuickRow::RaStatus => "Status",
+            QuickRow::RaList => "View Achievements",
+            QuickRow::RaSyncWait => "Sync Before Sleep",
+            QuickRow::RaShelf => "Progress on Shelf",
             QuickRow::Romm => "RomM",
             QuickRow::RommProtocol => "Protocol",
             QuickRow::RommServer | QuickRow::RommPairedServer => "Server",
@@ -976,6 +994,7 @@ impl QuickRow {
                 | QuickRow::Achievements
                 | QuickRow::RaUsername
                 | QuickRow::RaPassword
+                | QuickRow::RaList
         )
     }
 

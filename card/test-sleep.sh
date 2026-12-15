@@ -110,6 +110,40 @@ run
 grep -qx 'lid off 60' "$TMP/calls.log" || fail "did not use the minutes lid.sh gave"
 [ "$(cat "$TMP/psy/os_sleep")" = 16 ] || fail "did not restore deep standby after lid_wake"
 
+# slot is still syncing achievements: stay awake until it says it is done.
+setup
+: > "$TMP/run/spam-sync.busy"
+cat > "$TMP/bin/sleep" <<-END
+	#!/bin/sh
+	now=\$((\$(cat "$TMP/rtc/since_epoch") + \$1))
+	echo "\$now" > "$TMP/rtc/since_epoch"
+	[ "\$now" -ge 1040 ] && rm -f "$TMP/run/spam-sync.busy"
+	exit 0
+END
+run
+suspended || fail "did not suspend once the sync ended"
+grep -q 'stayed awake 30s for RetroAchievements' "$TMP/trace.log" || fail "did not wait for the sync: $(cat "$TMP/trace.log" 2>/dev/null)"
+
+# A sync that never ends must not keep the device awake for ever.
+setup
+: > "$TMP/run/spam-sync.busy"
+AGS_SYNC_MAX=20 run
+suspended || fail "a stuck sync kept the device awake"
+grep -q 'stayed awake 20s' "$TMP/trace.log" || fail "did not stop waiting at the limit"
+
+# Opening the lid during the wait cancels the sleep.
+setup
+: > "$TMP/run/spam-sync.busy"
+cat > "$TMP/bin/sleep" <<-END
+	#!/bin/sh
+	now=\$((\$(cat "$TMP/rtc/since_epoch") + \$1))
+	echo "\$now" > "$TMP/rtc/since_epoch"
+	[ "\$now" -ge 1015 ] && echo 1 > "$TMP/psy/hallkey"
+	exit 0
+END
+run
+suspended && fail "suspended although the lid opened during the sync"
+
 if [ "$FAILS" -gt 0 ]; then
 	echo "$FAILS failed"
 	exit 1

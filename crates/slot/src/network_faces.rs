@@ -35,7 +35,9 @@ impl KeyShape {
 pub struct NetworkSync {
     texts: HashMap<String, [NetFace; 2]>,
     spare: Vec<TexId>,
-    shown: Option<(Vec<Line>, Option<&'static str>)>,
+    shown: Option<(Vec<Line>, Option<&'static str>, Option<String>)>,
+    /// The texture of a free-text line under the list, drawn again when the text changes.
+    detail: Option<TexId>,
     messages: Vec<(&'static str, NetFace)>,
     statics: bool,
     forget: Vec<(TexId, u32, u32)>,
@@ -85,7 +87,7 @@ impl NetworkSync {
             }
             self.forget_for = prompt;
         }
-        let key = (screen.lines, screen.message);
+        let key = (screen.lines, screen.message, app.network_detail());
         if self.shown.as_ref() == Some(&key) {
             return;
         }
@@ -127,6 +129,16 @@ impl NetworkSync {
             .iter()
             .find(|(m, _)| Some(*m) == key.1)
             .map(|(_, f)| *f);
+        let message = match &key.2 {
+            Some(text) => {
+                let face = menu_detail_face(text);
+                self.spare.extend(self.detail.take());
+                let made = reuse(compositor, &mut self.spare, &face);
+                self.detail = Some(made.0);
+                Some(made)
+            }
+            None => message,
+        };
         app.set_network_faces(lines, message);
         self.shown = Some(key);
     }

@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 
 use crate::networks::{Line, NetScreen};
-use slot_achievements::{Account, SyncStatus};
+use slot_achievements::{Account, Earned, Progress, SyncStatus};
 use slot_ui::{QuickRow, QuickValue, SPAM_TEXT_ROWS};
 use spam_settings::{Bluetooth, BootLogo, BtEvent, BtView, Headset, PowerConf};
 
@@ -16,6 +17,16 @@ const REFRESH_MS: f64 = 1000.0;
 const LOGO_REST_MS: f64 = 1500.0;
 /// Longest name shown as a value, so it fits beside its label.
 const NAME_SHOWN: usize = 16;
+/// Rows of the achievement list drawn at once. Only these are turned into textures, so a
+/// game with two hundred achievements costs no more than one with six.
+const LIST_PAGE: usize = 6;
+/// Longest description shown under the list, in characters.
+const DETAIL_SHOWN: usize = 52;
+/// While a sync keeps changing the files, the list is read again at most this often.
+const PROGRESS_REST_MS: f64 = 60_000.0;
+
+pub const LIST_LOADING: &str = "Loading...";
+pub const LIST_EMPTY: &str = "Nothing Downloaded Yet";
 
 static LOGO_INSTALLING: AtomicBool = AtomicBool::new(false);
 
@@ -47,6 +58,14 @@ pub struct SpamMenu {
     /// The account changed since slot started, so the running service is out of date.
     account_changed: bool,
     sync: SyncStatus,
+    sync_percent: Option<u8>,
+    /// What the achievement files looked like to the workers: it changes when they do.
+    sync_stamp: (u64, bool),
+    shelf_progress: bool,
+    progress: Progress,
+    progress_loading: Option<mpsc::Receiver<Progress>>,
+    /// The stamp and time of the last read. `None` until the first one.
+    progress_read: Option<((u64, bool), f64)>,
 }
 
 impl Default for SpamMenu {
@@ -67,17 +86,27 @@ impl Default for SpamMenu {
             account: Account::default(),
             account_changed: false,
             sync: SyncStatus::Disabled,
+            sync_percent: None,
+            sync_stamp: (0, false),
+            shelf_progress: true,
+            progress: Progress::default(),
+            progress_loading: None,
+            progress_read: None,
         }
     }
 }
 
 fn shortened(name: &str) -> String {
-    match name.chars().count() > NAME_SHOWN {
+    cut(name, NAME_SHOWN)
+}
+
+fn cut(text: &str, shown: usize) -> String {
+    match text.chars().count() > shown {
         true => {
-            let head: String = name.chars().take(NAME_SHOWN - 3).collect();
+            let head: String = text.chars().take(shown - 3).collect();
             format!("{head}...")
         }
-        false => name.to_string(),
+        false => text.to_string(),
     }
 }
 
@@ -112,6 +141,7 @@ impl SpamMenu {
             bt: bluetooth.view(),
             bluetooth: Some(bluetooth),
             account: Account::load(card),
+            shelf_progress: spam_settings::shelf::shelf_progress(card),
             ..Self::default()
         }
     }
@@ -129,8 +159,130 @@ impl SpamMenu {
             )
     }
 
-    pub fn set_sync(&mut self, sync: SyncStatus) {
+    /// What the achievement workers report, every frame. `cached` counts game files
+    /// written and `pending` is whether anything is still to send or fetch.
+    pub fn set_sync(&mut self, sync: SyncStatus, percent: Option<u8>, cached: u64, pending: bool) {
         self.sync = sync;
+        self.sync_percent = percent;
+        self.sync_stamp = (cached, pending);
+    }
+
+    /// Whether a closed lid should wait for the achievement sync.
+    pub fn sync_before_sleep(&self) -> bool {
+        self.account.enabled && self.power.sync_before_sleep
+    }
+
+    /// What the shelf prints for a ROM: earned and total, once its achievements are on
+    /// the card. Nothing for other games, or with the setting off.
+    pub fn shelf_mark(&self, rom: &Path) -> Option<String> {
+        if !self.shelf_progress || !self.account.enabled {
+            return None;
+        }
+        let game = self.progress.games.get(*self.progress.roms.get(rom)?)?;
+        Some(format!("{}/{}", game.earned(), game.entries.len()))
+    }
+
+    fn read_progress(&mut self, now: f64) {
+        let (Some(card), None) = (self.card.clone(), &self.progress_loading) else {
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        let work = move || {
+            let _ = tx.send(slot_achievements::progress(&card));
+        };
+        let spawned = std::thread::Builder::new()
+            .name("slot-ra-list".into())
+            .spawn(work);
+        if spawned.is_ok() {
+            self.progress_loading = Some(rx);
+            self.progress_read = Some((self.sync_stamp, now));
+        }
+    }
+
+    /// The list opens: show what is on the card now.
+    pub fn open_achievements(&mut self, now: f64) {
+        self.read_progress(now);
+    }
+
+    /// Rows of the list: the games, or one game's achievements. Never zero, so the
+    /// pointer always has a row.
+    pub fn achievement_rows(&self, game: Option<usize>) -> usize {
+        match game.and_then(|at| self.progress.games.get(at)) {
+            Some(game) => game.entries.len(),
+            None => self.progress.games.len(),
+        }
+        .max(1)
+    }
+
+    /// Whether A on a row of the games list opens that game.
+    pub fn achievement_opens(&self, game: Option<usize>) -> bool {
+        game.is_none() && !self.progress.games.is_empty()
+    }
+
+    /// One page of the list, in the shape of slot's Wi-Fi network list.
+    pub fn achievement_screen(&self, game: Option<usize>, at: usize) -> NetScreen {
+        let line = |label: &str, value: Option<String>| Line {
+            label: label.to_string(),
+            value,
+            lock: false,
+            bars: None,
+        };
+        let at = at.min(self.achievement_rows(game) - 1);
+        let page = at - at % LIST_PAGE;
+        let lines: Vec<Line> = match game.and_then(|at| self.progress.games.get(at)) {
+            Some(game) => {
+                let shown = game.entries.iter().skip(page).take(LIST_PAGE);
+                shown
+                    .map(|entry| {
+                        let state = match entry.earned {
+                            Earned::Waiting => "To Upload",
+                            Earned::Yes => "Earned",
+                            Earned::No => "Locked",
+                        };
+                        line(&entry.title, Some(state.to_string()))
+                    })
+                    .collect()
+            }
+            None => {
+                let shown = self.progress.games.iter().skip(page).take(LIST_PAGE);
+                shown
+                    .map(|game| {
+                        let count = format!("{}/{}", game.earned(), game.entries.len());
+                        line(&game.title, Some(count))
+                    })
+                    .collect()
+            }
+        };
+        let lines = match (lines.is_empty(), &self.progress_loading) {
+            (false, _) => lines,
+            (true, Some(_)) => vec![line(LIST_LOADING, None)],
+            (true, None) => vec![line(LIST_EMPTY, None)],
+        };
+        NetScreen {
+            selected: at - page,
+            lines,
+            message: None,
+        }
+    }
+
+    /// The line under the list: a game's share earned, or how to earn the achievement.
+    pub fn achievement_detail(&self, game: Option<usize>, at: usize) -> Option<String> {
+        let at = at.min(self.achievement_rows(game) - 1);
+        match game.and_then(|at| self.progress.games.get(at)) {
+            Some(game) => {
+                let entry = game.entries.get(at)?;
+                let text = format!("{} ({})", entry.description, entry.points);
+                Some(cut(&text, DETAIL_SHOWN))
+            }
+            None => {
+                let game = self.progress.games.get(at)?;
+                let percent = game.earned() * 100 / game.entries.len();
+                Some(match game.waiting() {
+                    0 => format!("{percent}% earned"),
+                    n => format!("{percent}% earned, {n} to upload"),
+                })
+            }
+        }
     }
 
     pub fn value(&self, row: QuickRow) -> Option<QuickValue> {
@@ -152,6 +304,8 @@ impl SpamMenu {
                 BootLogo::Custom => QuickValue::Custom,
             },
             QuickRow::Achievements | QuickRow::RaEnabled => QuickValue::flag(self.account.enabled),
+            QuickRow::RaSyncWait => QuickValue::flag(self.power.sync_before_sleep),
+            QuickRow::RaShelf => QuickValue::flag(self.shelf_progress),
             _ => return None,
         })
     }
@@ -295,13 +449,20 @@ impl SpamMenu {
                 false => "Not Set",
             }
             .to_string(),
-            QuickRow::RaStatus => self.account_status().to_string(),
+            QuickRow::RaStatus => self.account_status(),
             _ => String::new(),
         }
     }
 
-    fn account_status(&self) -> &'static str {
-        match (self.account_changed, self.account.enabled, self.sync) {
+    fn account_status(&self) -> String {
+        let waiting = self.progress.waiting;
+        let text = match (self.account_changed, self.account.enabled, self.sync) {
+            (false, true, SyncStatus::Syncing) if self.sync_percent.is_some() => {
+                return format!("Syncing {}%", self.sync_percent.unwrap_or(0));
+            }
+            (false, true, SyncStatus::Offline) if waiting > 0 => {
+                return format!("{waiting} to Upload");
+            }
             (true, _, _) => "Restart to Apply",
             (false, false, _) => "Off",
             (false, true, SyncStatus::Disabled) => "Not Signed In",
@@ -309,7 +470,8 @@ impl SpamMenu {
             (false, true, SyncStatus::Ready) => "Signed In",
             (false, true, SyncStatus::Offline) => "Offline",
             (false, true, SyncStatus::Attention) => "Needs Attention",
-        }
+        };
+        text.to_string()
     }
 
     /// Text values in `SPAM_TEXT_ROWS` order. An empty string draws nothing.
@@ -343,6 +505,7 @@ impl SpamMenu {
         self.power = PowerConf::load(card);
         self.logo = BootLogo::load(card);
         self.account = Account::load(card);
+        self.shelf_progress = spam_settings::shelf::shelf_progress(card);
         self.refresh_bluetooth();
     }
 
@@ -390,6 +553,19 @@ impl SpamMenu {
                 self.save_power();
             }
             QuickRow::BootLogo => self.step_logo(right, now),
+            QuickRow::RaSyncWait => {
+                self.power.sync_before_sleep = !self.power.sync_before_sleep;
+                self.save_power();
+            }
+            QuickRow::RaShelf => {
+                self.shelf_progress = !self.shelf_progress;
+                if let Some(card) = &self.card {
+                    let saved = spam_settings::shelf::set_shelf_progress(card, self.shelf_progress);
+                    if let Err(e) = saved {
+                        eprintln!("slot: spam: could not save spam.conf: {e}");
+                    }
+                }
+            }
             QuickRow::RaEnabled => {
                 let enabled = !self.account.enabled;
                 self.save_account(|card| Account::set_enabled(card, enabled));
@@ -405,6 +581,8 @@ impl SpamMenu {
             | QuickRow::SleepSuspend
             | QuickRow::SleepLidWake
             | QuickRow::SleepCpuScaling
+            | QuickRow::RaSyncWait
+            | QuickRow::RaShelf
             | QuickRow::RaEnabled => self.step(row, true, now),
             QuickRow::BtLink => self.link(),
             QuickRow::BtQuickPair => self.quick_pair(),
@@ -513,8 +691,26 @@ impl SpamMenu {
         self.logo_due = Some(now + LOGO_REST_MS);
     }
 
-    /// Called every frame. `page_open` is whether the Bluetooth page is on screen.
-    pub fn tick(&mut self, now: f64, page_open: bool) {
+    /// Called every frame. `page_open` is whether the Bluetooth page is on screen, and
+    /// `on_shelf` whether no game is running, the only time the card is read for progress.
+    pub fn tick(&mut self, now: f64, page_open: bool, on_shelf: bool) {
+        if let Some(read) = self.progress_loading.as_ref().map(|rx| rx.try_recv()) {
+            match read {
+                Ok(progress) => {
+                    self.progress = progress;
+                    self.progress_loading = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => self.progress_loading = None,
+            }
+        }
+        let stale = match self.progress_read {
+            None => true,
+            Some((stamp, at)) => stamp != self.sync_stamp && now - at >= PROGRESS_REST_MS,
+        };
+        if stale && on_shelf && self.account.enabled {
+            self.read_progress(now);
+        }
         while let Some(event) = self.bluetooth.as_ref().and_then(Bluetooth::take) {
             match event {
                 BtEvent::Found(found) => {
@@ -596,7 +792,7 @@ mod tests {
     #[test]
     fn every_spam_row_is_owned_and_no_slot_row_is() {
         let owned = QuickRow::ALL.into_iter().filter(|r| SpamMenu::owns(*r));
-        assert_eq!(owned.count(), 16);
+        assert_eq!(owned.count(), 19);
         for row in [QuickRow::Wifi, QuickRow::LidOff, QuickRow::Romm] {
             assert!(!SpamMenu::owns(row), "{row:?}");
         }
@@ -668,8 +864,149 @@ mod tests {
         assert_eq!(text(&menu, QuickRow::RaPassword), "Saved");
         assert_eq!(text(&menu, QuickRow::RaStatus), "Restart to Apply");
         let mut next = SpamMenu::load(card.path());
-        next.set_sync(SyncStatus::Ready);
+        next.set_sync(SyncStatus::Ready, None, 0, false);
         assert_eq!(text(&next, QuickRow::RaStatus), "Signed In");
+    }
+
+    /// A card with one cached game of eight achievements: one earned and sent, one earned
+    /// and waiting, and a ROM on the shelf that belongs to it.
+    fn achievement_card() -> (tempfile::TempDir, PathBuf) {
+        let card = card();
+        Account::set_username(card.path(), "Player").unwrap();
+        Account::set_enabled(card.path(), true).unwrap();
+        let rom = card.path().join("Games/GBA/Emerald.gba");
+        std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
+        std::fs::write(&rom, b"rom").unwrap();
+        // The account folder and cache file are named by MD5, of "player" and of "rom".
+        let account = "912af0dff974604f1321254ca8ff38b6";
+        let dir = card.path().join("Saves/RetroAchievements").join(account);
+        std::fs::create_dir_all(&dir).unwrap();
+        let hash = "5f397a1e588cfe96b4aa4bab7a5b1d44";
+        let modified = rom.metadata().unwrap().modified().unwrap();
+        let modified = modified.duration_since(std::time::UNIX_EPOCH).unwrap();
+        let index = format!(
+            r#"{{"{}":{{"size":3,"modified_ns":{},"hash":"{hash}"}}}}"#,
+            rom.display(),
+            modified.as_nanos()
+        );
+        std::fs::write(dir.join("library.json"), index).unwrap();
+        let entries: Vec<String> = (1..=8)
+            .map(|id| {
+                format!(
+                    r#"{{"ID":{id},"Title":"Badge {id}","Description":"Beat gym {id}","Points":10,"Flags":3,"MemAddr":"0=1"}}"#
+                )
+            })
+            .collect();
+        let game = format!(
+            r#"[{{"ID":7,"ConsoleID":5,"Title":"Pokemon Emerald","Achievements":[{}]}},[2]]"#,
+            entries.join(",")
+        );
+        std::fs::write(dir.join(format!("{hash}.json")), game).unwrap();
+        let ledger = r#"{"5":{"id":5,"hash":"x","earned_at":1,"synced":false}}"#;
+        std::fs::write(dir.join("unlocks.json"), ledger).unwrap();
+        (card, rom)
+    }
+
+    fn read(menu: &mut SpamMenu) {
+        let start = std::time::Instant::now();
+        menu.tick(0.0, false, true);
+        while menu.progress_loading.is_some() {
+            assert!(start.elapsed().as_secs() < 10, "the list never arrived");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            menu.tick(0.0, false, true);
+        }
+    }
+
+    #[test]
+    fn the_achievement_list_shows_games_then_one_games_achievements() {
+        let (card, rom) = achievement_card();
+        let mut menu = SpamMenu::load(card.path());
+        let empty = menu.achievement_screen(None, 0);
+        assert_eq!(empty.lines[0].label, LIST_EMPTY);
+        assert!(!menu.achievement_opens(None));
+        read(&mut menu);
+
+        let games = menu.achievement_screen(None, 0);
+        assert_eq!(games.lines.len(), 1);
+        assert_eq!(games.lines[0].label, "Pokemon Emerald");
+        assert_eq!(games.lines[0].value.as_deref(), Some("2/8"));
+        assert_eq!(
+            menu.achievement_detail(None, 0).as_deref(),
+            Some("25% earned, 1 to upload")
+        );
+        assert!(menu.achievement_opens(None));
+
+        // Eight achievements are two pages of six; the pointer is counted within its page.
+        assert_eq!(menu.achievement_rows(Some(0)), 8);
+        let first = menu.achievement_screen(Some(0), 1);
+        let shown: Vec<_> = first
+            .lines
+            .iter()
+            .map(|l| (l.label.as_str(), l.value.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            shown[..3],
+            [
+                ("Badge 5", "To Upload"),
+                ("Badge 2", "Earned"),
+                ("Badge 1", "Locked")
+            ]
+        );
+        assert_eq!((first.lines.len(), first.selected), (6, 1));
+        let second = menu.achievement_screen(Some(0), 7);
+        assert_eq!((second.lines.len(), second.selected), (2, 1));
+        assert_eq!(second.lines[1].label, "Badge 8");
+        assert_eq!(
+            menu.achievement_detail(Some(0), 7).as_deref(),
+            Some("Beat gym 8 (10)")
+        );
+        assert!(!menu.achievement_opens(Some(0)));
+
+        menu.set_sync(SyncStatus::Offline, None, 0, true);
+        assert_eq!(menu.text(QuickRow::RaStatus), "1 to Upload");
+        menu.set_sync(SyncStatus::Syncing, Some(40), 0, true);
+        assert_eq!(menu.text(QuickRow::RaStatus), "Syncing 40%");
+        assert_eq!(menu.shelf_mark(&rom).as_deref(), Some("2/8"));
+        assert_eq!(menu.shelf_mark(Path::new("Games/GBA/Other.gba")), None);
+    }
+
+    #[test]
+    fn the_achievement_switches_save_and_the_shelf_follows() {
+        let (card, rom) = achievement_card();
+        let mut menu = SpamMenu::load(card.path());
+        read(&mut menu);
+        assert_eq!(menu.value(QuickRow::RaShelf), Some(QuickValue::On));
+        assert_eq!(menu.value(QuickRow::RaSyncWait), Some(QuickValue::On));
+        assert!(menu.sync_before_sleep());
+        assert_eq!(menu.open(QuickRow::RaShelf, 0.0), None);
+        menu.step(QuickRow::RaSyncWait, true, 0.0);
+        assert_eq!(menu.shelf_mark(&rom), None);
+        assert!(!menu.sync_before_sleep());
+        let next = SpamMenu::load(card.path());
+        assert_eq!(next.value(QuickRow::RaShelf), Some(QuickValue::Off));
+        assert_eq!(next.value(QuickRow::RaSyncWait), Some(QuickValue::Off));
+    }
+
+    #[test]
+    fn the_list_is_read_again_only_when_a_sync_changed_it_and_not_too_often() {
+        let (card, _rom) = achievement_card();
+        let mut menu = SpamMenu::load(card.path());
+        read(&mut menu);
+        menu.tick(120_000.0, false, true);
+        assert!(
+            menu.progress_loading.is_none(),
+            "read again with nothing new"
+        );
+        menu.set_sync(SyncStatus::Syncing, None, 1, true);
+        menu.tick(30_000.0, false, true);
+        assert!(menu.progress_loading.is_none(), "read again too soon");
+        menu.tick(90_000.0, false, false);
+        assert!(
+            menu.progress_loading.is_none(),
+            "read the card during a game"
+        );
+        menu.tick(90_000.0, false, true);
+        assert!(menu.progress_loading.is_some());
     }
 
     fn bluetooth_menu(card: &Path) -> SpamMenu {
@@ -712,7 +1049,7 @@ mod tests {
         {
             assert!(start.elapsed().as_secs() < 10, "the script never answered");
             std::thread::sleep(std::time::Duration::from_millis(10));
-            menu.tick(0.0, true);
+            menu.tick(0.0, true, false);
         }
     }
 
@@ -723,10 +1060,10 @@ mod tests {
         assert_eq!(menu.value(QuickRow::Bluetooth), Some(QuickValue::On));
         assert_eq!(menu.text(QuickRow::BtHeadset), "None Paired");
         pair_on_disk(card.path(), "AA:BB:CC:00:11:22", "A Very Long Headset Name");
-        menu.tick(5000.0, true);
+        menu.tick(5000.0, true, false);
         assert_eq!(menu.text(QuickRow::BtHeadset), "Not Connected");
         std::fs::write(card.path().join("route"), "AA:BB:CC:00:11:22\n").unwrap();
-        menu.tick(7000.0, true);
+        menu.tick(7000.0, true, false);
         assert_eq!(menu.text(QuickRow::BtHeadset), "A Very Long H...");
         assert!(!hidden(&menu).contains(&QuickRow::BtHeadset));
         menu.step(QuickRow::BtPower, true, 0.0);
@@ -828,7 +1165,7 @@ mod tests {
         assert_eq!(labels(&menu)[0].1.as_deref(), Some("Working..."));
         settle(&mut menu);
         std::fs::write(card.path().join("route"), "AA:BB:CC:00:11:22\n").unwrap();
-        menu.tick(9000.0, true);
+        menu.tick(9000.0, true, false);
         menu.headset_press(0);
         settle(&mut menu);
         // The in-game Headset row is the same switch.
