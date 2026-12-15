@@ -94,6 +94,13 @@ services_up() {
 			sleep "${AGS_BT_SETTLE_S:-1}"
 		fi
 	fi
+	# Just after boot bluetoothd may not have the adapter yet. bluetoothctl asked too early
+	# fails (it has aborted on the device) and the first tries to reach the headset are lost.
+	waited=0
+	while [ "$waited" -lt "${AGS_BT_READY_S:-8}" ] && ! $BTCTL show 2>/dev/null | grep -q Controller; do
+		sleep 1
+		waited=$((waited + 1))
+	done
 	$BTCTL power on >/dev/null 2>&1 || true
 	# A pairing made while the adapter is not pairable is never saved: the kernel asks for
 	# "no bonding" and BlueZ gets a key it is told not to keep. That is a pairing that works
