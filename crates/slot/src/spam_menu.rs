@@ -19,8 +19,8 @@ const LOGO_REST_MS: f64 = 1500.0;
 const NAME_SHOWN: usize = 16;
 /// Rows of the achievement list drawn at once, with a space under them for the text about
 /// the row the pointer is on. Only these are turned into textures, so a game with two
-/// hundred achievements costs no more than one with five.
-const LIST_PAGE: usize = 5;
+/// hundred achievements costs no more than one with six.
+const LIST_PAGE: usize = 6;
 /// The smallest a row's name is drawn, as a share of full size, before it is cut instead.
 const LABEL_SQUEEZE: f32 = 0.85;
 /// While a sync keeps changing the files, the list is read again at most this often.
@@ -1255,7 +1255,7 @@ mod tests {
         );
         assert!(menu.achievement_opens(None));
 
-        // Eight achievements are two pages of five; the pointer is counted within its page.
+        // Eight achievements are two pages of six; the pointer is counted within its page.
         assert_eq!(menu.achievement_rows(Some(0)), 8);
         let first = menu.achievement_screen(Some(0), 1, canvas);
         let shown: Vec<_> = first
@@ -1271,12 +1271,12 @@ mod tests {
                 ("Badge 1", "10 Pts")
             ]
         );
-        assert_eq!((first.lines.len(), first.selected), (5, 1));
+        assert_eq!((first.lines.len(), first.selected), (6, 1));
         let second = menu.achievement_screen(Some(0), 7, canvas);
-        assert_eq!((second.lines.len(), second.selected), (3, 2));
-        assert_eq!(second.lines[2].label, "Badge 8");
+        assert_eq!((second.lines.len(), second.selected), (2, 1));
+        assert_eq!(second.lines[1].label, "Badge 8");
         let paged = menu.achievement_paged(Some(0), 7);
-        assert_eq!((paged.rows, paged.at, paged.total), (5, 7, 8));
+        assert_eq!((paged.rows, paged.at, paged.total), (6, 7, 8));
         assert!(!menu.achievement_opens(Some(0)));
 
         // How a locked achievement is earned stays hidden until A asks for it, and is
@@ -1341,8 +1341,8 @@ mod tests {
             [3, 3, 2, 0, 0, 0]
         );
         let page = |at, to_right| menu.achievement_jump(Some(0), at, to_right);
-        assert_eq!([page(0, true), page(5, true), page(12, true)], [5, 10, 13]);
-        assert_eq!([page(13, false), page(4, false)], [8, 0]);
+        assert_eq!([page(0, true), page(6, true), page(12, true)], [6, 12, 13]);
+        assert_eq!([page(13, false), page(4, false)], [7, 0]);
         assert_eq!(SpamMenu::default().achievement_jump(None, 0, true), 0);
     }
 
