@@ -363,7 +363,9 @@ nap() {
 	: > "$ASLEEP"
 	[ -e "$HOLD" ] || return 0
 	unroute
-	sleep "${AGS_BT_SETTLE_S:-1}"
+	# slot looks at the route once a second: it has to let go of the headset before
+	# BlueALSA stops under it.
+	sleep "${AGS_BT_LETGO_S:-2}"
 	for mac in $(paired); do
 		connected "$mac" && $BTCTL --timeout 5 disconnect "$mac" >/dev/null 2>&1
 	done
