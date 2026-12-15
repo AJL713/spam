@@ -17,10 +17,12 @@ const REFRESH_MS: f64 = 1000.0;
 const LOGO_REST_MS: f64 = 1500.0;
 /// Longest name shown as a value, so it fits beside its label.
 const NAME_SHOWN: usize = 16;
-/// Rows of the achievement list drawn at once, with one more line under them for the
-/// text about the row the pointer is on. Only these are turned into textures, so a game
-/// with two hundred achievements costs no more than one with six.
-const LIST_PAGE: usize = 6;
+/// Rows of the achievement list drawn at once, with a space under them for the text about
+/// the row the pointer is on. Only these are turned into textures, so a game with two
+/// hundred achievements costs no more than one with five.
+const LIST_PAGE: usize = 5;
+/// The smallest a row's name is drawn, as a share of full size, before it is cut instead.
+const LABEL_SQUEEZE: f32 = 0.85;
 /// While a sync keeps changing the files, the list is read again at most this often.
 const PROGRESS_REST_MS: f64 = 60_000.0;
 
@@ -292,9 +294,20 @@ impl SpamMenu {
     }
 
     /// One page of the list, in the shape of slot's Wi-Fi network list.
-    pub fn achievement_screen(&self, game: Option<usize>, at: usize) -> NetScreen {
+    pub fn achievement_screen(
+        &self,
+        game: Option<usize>,
+        at: usize,
+        canvas: slot_ui::Canvas,
+    ) -> NetScreen {
+        // A long name is cut to fit beside its value, so the rows stay close to one size
+        // of type: the list may squeeze a name by `LABEL_SQUEEZE` and no further. The note
+        // under the list has the name in full.
         let line = |label: &str, value: Option<String>| Line {
-            label: label.to_string(),
+            label: slot_ui::quick_text_within(
+                label,
+                slot_ui::net_label_room(canvas, value.as_deref()) / LABEL_SQUEEZE,
+            ),
             value,
             lock: false,
             bars: None,
@@ -306,12 +319,14 @@ impl SpamMenu {
                 let shown = game.entries.iter().skip(page).take(LIST_PAGE);
                 shown
                     .map(|entry| {
-                        let state = match entry.earned {
-                            Earned::Waiting => "To Upload",
-                            Earned::Yes => "Earned",
-                            Earned::No => "Locked",
+                        // What is left to earn shows what it is worth.
+                        let state = match (entry.earned, entry.points) {
+                            (Earned::Waiting, _) => "To Upload".to_string(),
+                            (Earned::Yes, _) => "Earned".to_string(),
+                            (Earned::No, 1) => "1 Pt".to_string(),
+                            (Earned::No, points) => format!("{points} Pts"),
                         };
-                        line(&entry.title, Some(state.to_string()))
+                        line(&entry.title, Some(state))
                     })
                     .collect()
             }
@@ -337,30 +352,27 @@ impl SpamMenu {
         }
     }
 
-    /// The line under the list: a game's share earned, or how to earn the achievement.
+    /// The note under the list. For a game, its name in full and its share earned. For an
+    /// achievement, its name in full and then how it is earned.
     pub fn achievement_detail(&self, game: Option<usize>, at: usize) -> Option<String> {
         let at = at.min(self.achievement_rows(game) - 1);
         match game.and_then(|at| self.progress.games.get(at)) {
             Some(game) => {
                 let entry = game.entries.get(at)?;
-                let points = match entry.points {
-                    1 => "1 point".to_string(),
-                    n => format!("{n} points"),
-                };
                 let hidden = entry.earned == Earned::No && !self.hints;
-                // The points go first so a long description cannot push them off the note.
                 Some(match (entry.description.trim(), hidden) {
-                    ("", _) => points,
-                    (_, true) => format!("{points}. Press A to show how to earn it"),
-                    (how, false) => format!("{points}: {how}"),
+                    ("", _) => entry.title.clone(),
+                    (_, true) => format!("{}: press A to show how to earn it", entry.title),
+                    (how, false) => format!("{}: {how}", entry.title),
                 })
             }
             None => {
                 let game = self.progress.games.get(at)?;
                 let percent = game.earned() * 100 / game.entries.len();
+                let share = format!("{}: {percent}% earned", game.title);
                 Some(match game.waiting() {
-                    0 => format!("{percent}% earned"),
-                    n => format!("{percent}% earned, {n} to upload"),
+                    0 => share,
+                    n => format!("{share}, {n} to upload"),
                 })
             }
         }
@@ -1002,24 +1014,25 @@ mod tests {
     fn the_achievement_list_shows_games_then_one_games_achievements() {
         let (card, rom) = achievement_card();
         let mut menu = SpamMenu::load(card.path());
-        let empty = menu.achievement_screen(None, 0);
+        let canvas = slot_ui::Canvas::FRAMED;
+        let empty = menu.achievement_screen(None, 0, canvas);
         assert_eq!(empty.lines[0].label, LIST_EMPTY);
         assert!(!menu.achievement_opens(None));
         read(&mut menu);
 
-        let games = menu.achievement_screen(None, 0);
+        let games = menu.achievement_screen(None, 0, canvas);
         assert_eq!(games.lines.len(), 1);
         assert_eq!(games.lines[0].label, "Pokemon Emerald");
         assert_eq!(games.lines[0].value.as_deref(), Some("2/8"));
         assert_eq!(
             menu.achievement_detail(None, 0).as_deref(),
-            Some("25% earned, 1 to upload")
+            Some("Pokemon Emerald: 25% earned, 1 to upload")
         );
         assert!(menu.achievement_opens(None));
 
-        // Eight achievements are two pages of six; the pointer is counted within its page.
+        // Eight achievements are two pages of five; the pointer is counted within its page.
         assert_eq!(menu.achievement_rows(Some(0)), 8);
-        let first = menu.achievement_screen(Some(0), 1);
+        let first = menu.achievement_screen(Some(0), 1, canvas);
         let shown: Vec<_> = first
             .lines
             .iter()
@@ -1030,30 +1043,27 @@ mod tests {
             [
                 ("Badge 5", "To Upload"),
                 ("Badge 2", "Earned"),
-                ("Badge 1", "Locked")
+                ("Badge 1", "10 Pts")
             ]
         );
-        assert_eq!((first.lines.len(), first.selected), (6, 1));
-        let second = menu.achievement_screen(Some(0), 7);
-        assert_eq!((second.lines.len(), second.selected), (2, 1));
-        assert_eq!(second.lines[1].label, "Badge 8");
+        assert_eq!((first.lines.len(), first.selected), (5, 1));
+        let second = menu.achievement_screen(Some(0), 7, canvas);
+        assert_eq!((second.lines.len(), second.selected), (3, 2));
+        assert_eq!(second.lines[2].label, "Badge 8");
         let paged = menu.achievement_paged(Some(0), 7);
-        assert_eq!((paged.rows, paged.at, paged.total), (6, 7, 8));
+        assert_eq!((paged.rows, paged.at, paged.total), (5, 7, 8));
         assert!(!menu.achievement_opens(Some(0)));
 
         // How a locked achievement is earned stays hidden until A asks for it, and is
         // hidden again when a game is opened. What is already earned is no secret.
         let detail = |menu: &SpamMenu, at| menu.achievement_detail(Some(0), at).unwrap();
-        assert_eq!(
-            detail(&menu, 7),
-            "10 points. Press A to show how to earn it"
-        );
-        assert_eq!(detail(&menu, 0), "10 points: Beat gym 5");
+        assert_eq!(detail(&menu, 7), "Badge 8: press A to show how to earn it");
+        assert_eq!(detail(&menu, 0), "Badge 5: Beat gym 5");
         assert_eq!(menu.achievement_action(Some(0), 7), Some("Show"));
         assert_eq!(menu.achievement_action(Some(0), 0), None);
         assert_eq!(menu.achievement_action(None, 0), Some("Open"));
         menu.toggle_hints(Some(0));
-        assert_eq!(detail(&menu, 7), "10 points: Beat gym 8");
+        assert_eq!(detail(&menu, 7), "Badge 8: Beat gym 8");
         assert_eq!(menu.achievement_action(Some(0), 0), Some("Hide"));
         menu.toggle_hints(None);
         assert_eq!(menu.achievement_action(Some(0), 7), Some("Hide"));
@@ -1106,8 +1116,8 @@ mod tests {
             [3, 3, 2, 0, 0, 0]
         );
         let page = |at, to_right| menu.achievement_jump(Some(0), at, to_right);
-        assert_eq!([page(0, true), page(6, true), page(12, true)], [6, 12, 13]);
-        assert_eq!([page(13, false), page(4, false)], [7, 0]);
+        assert_eq!([page(0, true), page(5, true), page(12, true)], [5, 10, 13]);
+        assert_eq!([page(13, false), page(4, false)], [8, 0]);
         assert_eq!(SpamMenu::default().achievement_jump(None, 0, true), 0);
     }
 

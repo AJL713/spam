@@ -68,12 +68,13 @@ fn rows_and_the_message_do_not_move_with_the_pointer_or_a_short_page() {
         at: 0,
         total: 12,
     };
+    // A message 28 high sits in the middle of the two rows kept for it.
     assert!(message > net_paged_top(Canvas::FRAMED, paged, 5));
-    assert!(message < net_paged_top(Canvas::FRAMED, paged, 6));
+    assert!(message + 28.0 < net_paged_top(Canvas::FRAMED, paged, 7));
 }
 
 #[test]
-fn a_note_wraps_onto_two_lines_at_a_fixed_size() {
+fn a_note_wraps_instead_of_being_cut() {
     let short = slot_ui::menu_note_face("10 points: beat the first gym", 656);
     let long = slot_ui::menu_note_face(
         "25 points: complete all Machine Land stages without taking any damage or using a continue",
@@ -88,4 +89,22 @@ fn a_note_wraps_onto_two_lines_at_a_fixed_size() {
     };
     assert!(inked(&short) > 0);
     assert!(inked(&long) > inked(&short) * 3 / 2);
+}
+
+#[test]
+fn a_long_label_is_cut_with_dots_to_fit_beside_its_value() {
+    let canvas = Canvas::FRAMED;
+    let room = slot_ui::net_label_room(canvas, Some("To Upload"));
+    assert!(room < slot_ui::net_label_room(canvas, Some("5 Pts")));
+    assert!(room < slot_ui::net_label_room(canvas, None));
+    assert_eq!(
+        slot_ui::quick_text_within("Double Jump", room),
+        "Double Jump"
+    );
+    let long = "Castlevania: Harmony of Dissonance and a Great Deal More Besides";
+    let cut = slot_ui::quick_text_within(long, room);
+    assert!(cut.ends_with("...") && cut.len() < long.len(), "{cut}");
+    assert!(slot_ui::quick_text_width(&cut) <= room);
+    assert!(!cut.contains(" ..."), "{cut}");
+    assert_eq!(slot_ui::quick_text_within(long, 0.0), "");
 }

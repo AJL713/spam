@@ -1492,6 +1492,32 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
+/// How wide a row's text is set, without its padding.
+pub fn quick_text_width(text: &str) -> f32 {
+    let Some(font) = text::label_font() else {
+        return 0.0;
+    };
+    let tracking = text::tracking_for(MENU_PX);
+    text::line_width(font, &text.to_uppercase(), MENU_PX, tracking)
+}
+
+/// The text if it fits in `room`, or else its start and three dots. A list whose rows
+/// are cut this way keeps one size of type, where the menu's own rows shrink to fit.
+pub fn quick_text_within(text: &str, room: f32) -> String {
+    if quick_text_width(text) <= room {
+        return text.to_string();
+    }
+    let mut kept: Vec<char> = text.chars().collect();
+    while kept.pop().is_some() {
+        let cut: String = kept.iter().collect();
+        let cut = format!("{}...", cut.trim_end());
+        if quick_text_width(&cut) <= room {
+            return cut;
+        }
+    }
+    String::new()
+}
+
 pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
