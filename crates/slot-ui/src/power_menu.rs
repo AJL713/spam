@@ -80,12 +80,47 @@ pub fn menu_note_face(text: &str, max_w: u32) -> UndoFace {
         };
     };
     let layout = text::fit(font, text, max_w as f32, NOTE_LINES, DETAIL_PX, NOTE_MIN_PX);
+    let layout = balanced(font, layout, max_w as f32);
     let mut rgba = vec![0u8; (max_w * NOTE_H * 4) as usize];
     text::draw_centred(&mut rgba, max_w, NOTE_H, &layout, MENU_INK);
     UndoFace {
         rgba,
         w: max_w,
         h: NOTE_H,
+    }
+}
+
+/// Breaks the same words over the same number of lines, but as evenly as they go, so the
+/// last line is never one stray word under two full ones. It looks for the narrowest
+/// width that still wraps to that many lines.
+fn balanced(font: &fontdue::Font, layout: text::Layout, max_w: f32) -> text::Layout {
+    let lines = layout.lines.len();
+    if lines < 2 {
+        return layout;
+    }
+    let words = |lines: &[String]| lines.iter().flat_map(|l| l.split_whitespace()).count();
+    let all = layout.lines.join(" ");
+    let wrap = |w: f32| text::wrap(font, &all, layout.px, layout.tracking, w, false);
+    let fits = |w: f32| {
+        let wrapped = wrap(w);
+        let wide = |l: &String| text::line_width(font, l, layout.px, layout.tracking) > w;
+        wrapped.len() <= lines && !wrapped.iter().any(wide)
+    };
+    let (mut narrow, mut wide) = (0.0, max_w);
+    // A text that was cut to fit has nothing to gain: leave it as it is.
+    if !fits(wide) || words(&wrap(wide)) != words(&layout.lines) {
+        return layout;
+    }
+    while wide - narrow > 1.0 {
+        let middle = (narrow + wide) / 2.0;
+        match fits(middle) {
+            true => wide = middle,
+            false => narrow = middle,
+        }
+    }
+    text::Layout {
+        lines: wrap(wide),
+        ..layout
     }
 }
 
@@ -108,5 +143,43 @@ pub fn menu_detail_face(label: &str) -> UndoFace {
         rgba,
         w,
         h: DETAIL_H,
+    }
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::*;
+
+    fn lines(text: &str, max_w: f32) -> (Vec<String>, Vec<String>) {
+        let font = text::label_font().unwrap();
+        let plain = text::fit(font, text, max_w, NOTE_LINES, DETAIL_PX, NOTE_MIN_PX);
+        let (before, px) = (plain.lines.clone(), plain.px);
+        let even = balanced(font, plain, max_w);
+        assert_eq!(even.px, px);
+        (before, even.lines)
+    }
+
+    #[test]
+    fn a_wrapped_note_is_split_evenly_with_no_stray_last_word() {
+        let font = text::label_font().unwrap();
+        let text = "Bested Giant Bat: defeat Giant Bat in the Marble Corridor";
+        let (plain, even) = lines(text, 656.0);
+        assert_eq!(plain.len(), 2);
+        assert_eq!(plain[1].split_whitespace().count(), 1, "{plain:?}");
+        assert_eq!(even.len(), 2);
+        assert_eq!(even.join(" "), plain.join(" "));
+        let width =
+            |l: &String| text::line_width(font, l, DETAIL_PX, text::tracking_for(DETAIL_PX));
+        let (first, last) = (width(&even[0]), width(&even[1]));
+        assert!(first <= 656.0 && last >= first * 0.7, "{even:?}");
+    }
+
+    #[test]
+    fn a_short_note_and_one_too_long_to_fit_are_left_alone() {
+        let (plain, even) = lines("Double Jump: find the Sylph Feather", 656.0);
+        assert_eq!((plain.len(), &even), (1, &plain));
+        let long = "word ".repeat(80);
+        let (plain, even) = lines(&long, 656.0);
+        assert_eq!(even, plain);
     }
 }

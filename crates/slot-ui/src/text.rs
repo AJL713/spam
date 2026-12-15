@@ -190,7 +190,7 @@ pub(crate) fn tracking_for(px: f32) -> f32 {
     (px * 0.10).round()
 }
 
-fn wrap(
+pub(crate) fn wrap(
     font: &Font,
     text: &str,
     px: f32,
