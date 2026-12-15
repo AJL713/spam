@@ -7,7 +7,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 | --- | --- | --- | --- |
 | System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. In a game, Settings > Bluetooth has the switch, Headset (A connects or disconnects) and Pair New Headset (A searches and pairs the headset in pairing mode) | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
-| System | Boot Logo | Slot, Spam, Pink Dot, Sunset, Marker, Terminal, Outline, Cream, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
+| System | Boot Logo | Slot, twenty spam logos, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
 | Tools | RetroAchievements | View Achievements | reads `Saves/RetroAchievements` |
 | Tools | RetroAchievements | Sync Before Sleep | `Config/power.conf` (`sync_before_sleep`) |
@@ -36,7 +36,8 @@ code only forwards the new rows there.
 - **Adding a shipped logo.** Each one is a small 24-bit bmp in `card/System/bootlogos`, a
   wordmark on one plain colour with that colour in its top-left pixel. slot centres it on a
   panel-sized fill of that colour, so one file suits every screen. Name the file after a new
-  `BootLogo` variant's key and add the variant to `BootLogo::ALL`.
+  `BootLogo` variant's key and add the variant to the `NAMES` table in `src/logo.rs`. Keep the
+  letters on the line slot's rest on: 37 px below the middle of the file's height.
 - **Power Off After.** Lid Setting follows the Lid Power Off row. The longer waits only make
   sense with Deep Sleep on.
 - **CPU Scaling and RetroAchievements** are read when slot starts. Restart after a change.
