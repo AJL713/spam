@@ -19,10 +19,8 @@ const LOGO_REST_MS: f64 = 1500.0;
 const NAME_SHOWN: usize = 16;
 /// Rows of the achievement list drawn at once, with one more line under them for the
 /// text about the row the pointer is on. Only these are turned into textures, so a game
-/// with two hundred achievements costs no more than one with five.
-const LIST_PAGE: usize = 5;
-/// Longest description shown under the list, in characters.
-const DETAIL_SHOWN: usize = 52;
+/// with two hundred achievements costs no more than one with six.
+const LIST_PAGE: usize = 6;
 /// While a sync keeps changing the files, the list is read again at most this often.
 const PROGRESS_REST_MS: f64 = 60_000.0;
 
@@ -67,6 +65,9 @@ pub struct SpamMenu {
     progress_loading: Option<mpsc::Receiver<Progress>>,
     /// The stamp and time of the last read. `None` until the first one.
     progress_read: Option<((u64, bool), f64)>,
+    /// Show how locked achievements are earned. Off when a game opens, because the text
+    /// can give the game away; A turns it on for as long as that game stays open.
+    hints: bool,
 }
 
 impl Default for SpamMenu {
@@ -93,21 +94,18 @@ impl Default for SpamMenu {
             progress: Progress::default(),
             progress_loading: None,
             progress_read: None,
+            hints: false,
         }
     }
 }
 
 fn shortened(name: &str) -> String {
-    cut(name, NAME_SHOWN)
-}
-
-fn cut(text: &str, shown: usize) -> String {
-    match text.chars().count() > shown {
+    match name.chars().count() > NAME_SHOWN {
         true => {
-            let head: String = text.chars().take(shown - 3).collect();
+            let head: String = name.chars().take(NAME_SHOWN - 3).collect();
             format!("{head}...")
         }
-        false => text.to_string(),
+        false => name.to_string(),
     }
 }
 
@@ -262,6 +260,32 @@ impl SpamMenu {
         }
     }
 
+    /// What A does on a row, for the legend.
+    pub fn achievement_action(&self, game: Option<usize>, at: usize) -> Option<&'static str> {
+        if self.achievement_opens(game) {
+            return Some("Open");
+        }
+        let game = self.progress.games.get(game?)?;
+        let entry = game.entries.get(at.min(game.entries.len() - 1))?;
+        match (self.hints, entry.earned) {
+            (true, _) => Some("Hide"),
+            (false, Earned::No) => Some("Show"),
+            (false, _) => None,
+        }
+    }
+
+    /// A inside a game: show or hide how its locked achievements are earned.
+    pub fn toggle_hints(&mut self, game: Option<usize>) {
+        if game.is_some() {
+            self.hints = !self.hints;
+        }
+    }
+
+    /// A game opens with its hints hidden again.
+    pub fn hide_hints(&mut self) {
+        self.hints = false;
+    }
+
     /// Whether A on a row of the games list opens that game.
     pub fn achievement_opens(&self, game: Option<usize>) -> bool {
         game.is_none() && !self.progress.games.is_empty()
@@ -323,10 +347,12 @@ impl SpamMenu {
                     1 => "1 point".to_string(),
                     n => format!("{n} points"),
                 };
-                // The points go first so a long description cannot push them off the line.
-                Some(match entry.description.trim() {
-                    "" => points,
-                    how => cut(&format!("{points}: {how}"), DETAIL_SHOWN),
+                let hidden = entry.earned == Earned::No && !self.hints;
+                // The points go first so a long description cannot push them off the note.
+                Some(match (entry.description.trim(), hidden) {
+                    ("", _) => points,
+                    (_, true) => format!("{points}. Press A to show how to earn it"),
+                    (how, false) => format!("{points}: {how}"),
                 })
             }
             None => {
@@ -991,7 +1017,7 @@ mod tests {
         );
         assert!(menu.achievement_opens(None));
 
-        // Eight achievements are two pages of five; the pointer is counted within its page.
+        // Eight achievements are two pages of six; the pointer is counted within its page.
         assert_eq!(menu.achievement_rows(Some(0)), 8);
         let first = menu.achievement_screen(Some(0), 1);
         let shown: Vec<_> = first
@@ -1007,17 +1033,32 @@ mod tests {
                 ("Badge 1", "Locked")
             ]
         );
-        assert_eq!((first.lines.len(), first.selected), (5, 1));
+        assert_eq!((first.lines.len(), first.selected), (6, 1));
         let second = menu.achievement_screen(Some(0), 7);
-        assert_eq!((second.lines.len(), second.selected), (3, 2));
-        assert_eq!(second.lines[2].label, "Badge 8");
+        assert_eq!((second.lines.len(), second.selected), (2, 1));
+        assert_eq!(second.lines[1].label, "Badge 8");
         let paged = menu.achievement_paged(Some(0), 7);
-        assert_eq!((paged.rows, paged.at, paged.total), (5, 7, 8));
-        assert_eq!(
-            menu.achievement_detail(Some(0), 7).as_deref(),
-            Some("10 points: Beat gym 8")
-        );
+        assert_eq!((paged.rows, paged.at, paged.total), (6, 7, 8));
         assert!(!menu.achievement_opens(Some(0)));
+
+        // How a locked achievement is earned stays hidden until A asks for it, and is
+        // hidden again when a game is opened. What is already earned is no secret.
+        let detail = |menu: &SpamMenu, at| menu.achievement_detail(Some(0), at).unwrap();
+        assert_eq!(
+            detail(&menu, 7),
+            "10 points. Press A to show how to earn it"
+        );
+        assert_eq!(detail(&menu, 0), "10 points: Beat gym 5");
+        assert_eq!(menu.achievement_action(Some(0), 7), Some("Show"));
+        assert_eq!(menu.achievement_action(Some(0), 0), None);
+        assert_eq!(menu.achievement_action(None, 0), Some("Open"));
+        menu.toggle_hints(Some(0));
+        assert_eq!(detail(&menu, 7), "10 points: Beat gym 8");
+        assert_eq!(menu.achievement_action(Some(0), 0), Some("Hide"));
+        menu.toggle_hints(None);
+        assert_eq!(menu.achievement_action(Some(0), 7), Some("Hide"));
+        menu.hide_hints();
+        assert_eq!(menu.achievement_action(Some(0), 7), Some("Show"));
 
         menu.set_sync(SyncStatus::Offline, None, 0, true);
         assert_eq!(menu.text(QuickRow::RaStatus), "1 to Upload");
@@ -1065,8 +1106,8 @@ mod tests {
             [3, 3, 2, 0, 0, 0]
         );
         let page = |at, to_right| menu.achievement_jump(Some(0), at, to_right);
-        assert_eq!([page(0, true), page(5, true), page(12, true)], [5, 10, 13]);
-        assert_eq!([page(13, false), page(4, false)], [8, 0]);
+        assert_eq!([page(0, true), page(6, true), page(12, true)], [6, 12, 13]);
+        assert_eq!([page(13, false), page(4, false)], [7, 0]);
         assert_eq!(SpamMenu::default().achievement_jump(None, 0, true), 0);
     }
 

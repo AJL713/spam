@@ -62,6 +62,32 @@ pub fn heading_face(label: &str) -> UndoFace {
 const DETAIL_PX: f32 = 20.0;
 const DETAIL_H: u32 = 28;
 
+/// The smallest a note's type goes before its text is cut instead.
+const NOTE_MIN_PX: f32 = 16.0;
+/// A note is as tall as one menu row, so it can stand in a row's place.
+pub const NOTE_H: u32 = 52;
+
+/// A sentence under a list, such as how an achievement is earned. It wraps onto a second
+/// line and then shrinks a little before anything is cut, where `menu_detail_face` keeps
+/// to one line however long the text is.
+pub fn menu_note_face(text: &str, max_w: u32) -> UndoFace {
+    let Some(font) = text::label_font().filter(|_| max_w > 0) else {
+        return UndoFace {
+            rgba: Vec::new(),
+            w: 0,
+            h: 0,
+        };
+    };
+    let layout = text::fit(font, text, max_w as f32, 2, DETAIL_PX, NOTE_MIN_PX);
+    let mut rgba = vec![0u8; (max_w * NOTE_H * 4) as usize];
+    text::draw_centred(&mut rgba, max_w, NOTE_H, &layout, MENU_INK);
+    UndoFace {
+        rgba,
+        w: max_w,
+        h: NOTE_H,
+    }
+}
+
 pub fn menu_detail_face(label: &str) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
