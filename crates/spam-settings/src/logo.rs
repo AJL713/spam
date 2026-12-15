@@ -26,60 +26,78 @@ pub enum BootLogo {
     Terminal,
     Outline,
     Cream,
+    Ocean,
+    Arcade,
+    Shadow,
+    Pixel,
+    RetroStripes,
+    AmberCrt,
+    Mint,
+    Neon,
+    Chrome,
+    OliveLcd,
+    Halftone,
+    Glitch,
+    Candy,
     /// The user's own `Config/bootlogo.bmp`.
     Custom,
 }
 
-impl BootLogo {
-    /// In the order the picker steps through them.
-    pub const ALL: [BootLogo; 9] = [
-        BootLogo::Slot,
-        BootLogo::Spam,
-        BootLogo::PinkDot,
-        BootLogo::Sunset,
-        BootLogo::Marker,
-        BootLogo::Terminal,
-        BootLogo::Outline,
-        BootLogo::Cream,
-        BootLogo::Custom,
-    ];
+/// Each logo with the value written to `spam.conf` and the name the menu shows, in the
+/// order the picker steps through them. Apart from `spam_full` and `custom`, the value is
+/// also the file name under `System/bootlogos`, which is how `launch_frontend.sh` finds it.
+const NAMES: [(BootLogo, &str, &str); 22] = [
+    (BootLogo::Slot, "slot", "Slot"),
+    (BootLogo::Spam, "spam_full", "Spam"),
+    (BootLogo::PinkDot, "pink_dot", "Pink Dot"),
+    (BootLogo::Sunset, "sunset", "Sunset"),
+    (BootLogo::Marker, "marker", "Marker"),
+    (BootLogo::Terminal, "terminal", "Terminal"),
+    (BootLogo::Outline, "outline", "Outline"),
+    (BootLogo::Cream, "cream", "Cream"),
+    (BootLogo::Ocean, "ocean", "Ocean"),
+    (BootLogo::Arcade, "arcade", "Arcade"),
+    (BootLogo::Shadow, "shadow", "Shadow"),
+    (BootLogo::Pixel, "pixel", "Pixel"),
+    (BootLogo::RetroStripes, "retro_stripes", "Retro Stripes"),
+    (BootLogo::AmberCrt, "amber_crt", "Amber CRT"),
+    (BootLogo::Mint, "mint", "Mint"),
+    (BootLogo::Neon, "neon", "Neon"),
+    (BootLogo::Chrome, "chrome", "Chrome"),
+    (BootLogo::OliveLcd, "olive_lcd", "Olive LCD"),
+    (BootLogo::Halftone, "halftone", "Halftone"),
+    (BootLogo::Glitch, "glitch", "Glitch"),
+    (BootLogo::Candy, "candy", "Candy"),
+    (BootLogo::Custom, "custom", "Custom"),
+];
 
-    /// The value written to `spam.conf`. Apart from `spam_full` and `custom`, it is also
-    /// the file name under `System/bootlogos`, which is how `launch_frontend.sh` finds it.
+impl BootLogo {
+    pub fn all() -> impl Iterator<Item = BootLogo> {
+        NAMES.into_iter().map(|(logo, _, _)| logo)
+    }
+
+    fn names(self) -> (&'static str, &'static str) {
+        NAMES
+            .into_iter()
+            .find(|(logo, _, _)| *logo == self)
+            .map_or(("", ""), |(_, key, label)| (key, label))
+    }
+
+    /// The value written to `spam.conf`.
     pub fn key(self) -> &'static str {
-        match self {
-            BootLogo::Slot => "slot",
-            BootLogo::Spam => "spam_full",
-            BootLogo::PinkDot => "pink_dot",
-            BootLogo::Sunset => "sunset",
-            BootLogo::Marker => "marker",
-            BootLogo::Terminal => "terminal",
-            BootLogo::Outline => "outline",
-            BootLogo::Cream => "cream",
-            BootLogo::Custom => "custom",
-        }
+        self.names().0
     }
 
     /// The name the menu shows.
     pub fn label(self) -> &'static str {
-        match self {
-            BootLogo::Slot => "Slot",
-            BootLogo::Spam => "Spam",
-            BootLogo::PinkDot => "Pink Dot",
-            BootLogo::Sunset => "Sunset",
-            BootLogo::Marker => "Marker",
-            BootLogo::Terminal => "Terminal",
-            BootLogo::Outline => "Outline",
-            BootLogo::Cream => "Cream",
-            BootLogo::Custom => "Custom",
-        }
+        self.names().1
     }
 
     /// `spam` was once the wordmark as a plate on black, which showed as a grey box.
     fn parse(key: &str) -> Option<BootLogo> {
         match key {
             "spam" => Some(BootLogo::Spam),
-            key => BootLogo::ALL.into_iter().find(|logo| logo.key() == key),
+            key => BootLogo::all().find(|logo| logo.key() == key),
         }
     }
 
@@ -101,8 +119,7 @@ impl BootLogo {
     /// What the menu offers: the choices whose file is on the card, so Custom only
     /// appears once the user has added one.
     pub fn choices(card: &Path) -> Vec<BootLogo> {
-        BootLogo::ALL
-            .into_iter()
+        BootLogo::all()
             .filter(|logo| card.join(logo.file()).is_file())
             .collect()
     }
@@ -151,7 +168,7 @@ mod tests {
         let _ = fs::remove_dir_all(&card);
         fs::create_dir_all(card.join("Config")).unwrap();
         fs::create_dir_all(card.join("System/bootlogos")).unwrap();
-        for logo in BootLogo::ALL {
+        for logo in BootLogo::all() {
             if logo != BootLogo::Custom {
                 fs::write(card.join(logo.file()), b"BM").unwrap();
             }
@@ -198,7 +215,7 @@ mod tests {
     fn every_choice_survives_a_save() {
         let card = card("keys");
         fs::write(card.join(USER_LOGO), b"BM").unwrap();
-        for logo in BootLogo::ALL {
+        for logo in BootLogo::all() {
             logo.save(&card).unwrap();
             assert_eq!(BootLogo::load(&card), logo);
         }
@@ -206,10 +223,27 @@ mod tests {
     }
 
     #[test]
+    fn every_logo_has_its_own_value_and_name() {
+        let mut keys: Vec<&str> = BootLogo::all().map(BootLogo::key).collect();
+        let mut labels: Vec<&str> = BootLogo::all().map(BootLogo::label).collect();
+        assert!(keys.iter().chain(&labels).all(|name| !name.is_empty()));
+        let n = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        labels.sort_unstable();
+        labels.dedup();
+        assert_eq!((keys.len(), labels.len()), (n, n));
+        assert!(keys
+            .iter()
+            .all(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
+    }
+
+    #[test]
     fn every_shipped_logo_is_in_the_card_folder() {
         let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../../card");
         let on_card = BootLogo::choices(Path::new(shipped));
-        assert_eq!(on_card, BootLogo::ALL[..BootLogo::ALL.len() - 1]);
+        let shipped: Vec<BootLogo> = BootLogo::all().filter(|l| *l != BootLogo::Custom).collect();
+        assert_eq!(on_card, shipped);
     }
 
     #[test]
@@ -224,7 +258,7 @@ mod tests {
         }
         assert_eq!(seen, choices);
         assert_eq!(logo, BootLogo::Slot);
-        assert_eq!(BootLogo::Slot.step(&card, false), BootLogo::Cream);
+        assert_eq!(BootLogo::Slot.step(&card, false), BootLogo::Candy);
         let _ = fs::remove_dir_all(card);
     }
 
