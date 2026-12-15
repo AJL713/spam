@@ -33,9 +33,30 @@ pub struct NetworkList<'a> {
     pub icons: Option<NetIcons>,
     pub selected: usize,
     pub message: Option<NetFace>,
+    /// Set for a list its owner pages itself. Rows and the message then never move.
+    pub paged: Option<NetPaged>,
     pub pointer: Option<NetFace>,
     pub ground: Option<crate::MenuGround>,
     pub canvas: Canvas,
+}
+
+/// A long list shown one page at a time. Every page is laid out as `rows` rows with the
+/// message on a line of its own under them, so a short page, or a row with nothing to say,
+/// leaves the others where they were.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NetPaged {
+    /// Rows a full page holds.
+    pub rows: usize,
+    /// The pointer's place in the whole list.
+    pub at: usize,
+    /// Rows in the whole list.
+    pub total: usize,
+}
+
+/// The top of row `at` of a paged list. Row `paged.rows` is the message line.
+pub fn net_paged_top(canvas: Canvas, paged: NetPaged, at: usize) -> f32 {
+    let rows = QUICK_PITCH * (paged.rows + 1) as f32;
+    (legend_y(canvas) - rows) / 2.0 + QUICK_PITCH * at as f32
 }
 
 pub const GLYPH_GAP: f32 = 12.0;
@@ -188,12 +209,23 @@ impl NetworkList<'_> {
         draw_menu_ground(self.canvas, self.ground, out);
         let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
-        let count = self.lines.len() + self.message.is_some() as usize;
-        let (start, len) = net_window(self.canvas, count, self.selected);
+        let count = match self.paged {
+            Some(paged) => paged.rows + 1,
+            None => self.lines.len() + self.message.is_some() as usize,
+        };
+        let (start, len) = match self.paged {
+            Some(_) => (0, count),
+            None => net_window(self.canvas, count, self.selected),
+        };
+        let row_top = |at: usize| match self.paged {
+            Some(paged) => net_paged_top(self.canvas, paged, at),
+            None => net_row_top(self.canvas, count, self.selected, at),
+        };
         for at in start..start + len {
-            let top = net_row_top(self.canvas, count, self.selected, at);
+            let top = row_top(at);
             let Some(line) = self.lines.get(at) else {
-                if let Some(message) = self.message {
+                // A short page leaves its empty rows blank; the message keeps the last line.
+                if let Some(message) = self.message.filter(|_| at + 1 == count) {
                     let y = top + TYPE_DROP + (MENU_H as f32 - message.2 as f32) / 2.0;
                     push(out, message, self.canvas.centred(message.1 as f32), y);
                 }
@@ -256,12 +288,21 @@ impl NetworkList<'_> {
                 }
             }
         }
+        // What the scroll bar measures: rows on screen, rows in all, and the pointer's place.
+        let (len, count, selected) = match self.paged {
+            Some(paged) => (paged.rows, paged.total, paged.at),
+            None => (len, count, self.selected),
+        };
         if len < count {
             let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
-            let y = net_row_top(self.canvas, count, self.selected, start);
+            let y = row_top(start);
             let h = QUICK_PITCH * len as f32;
-            let thumb_h = h / count as f32;
-            let along = self.selected as f32 / (count - 1) as f32;
+            let thumb_h = match self.paged {
+                // A page at a time, so the thumb is a page long and stays easy to see.
+                Some(_) => (h * len as f32 / count as f32).max(SCROLL_W * 2.0),
+                None => h / count as f32,
+            };
+            let along = selected as f32 / (count - 1) as f32;
             let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
             out.push(Draw::Rect {
                 x,
