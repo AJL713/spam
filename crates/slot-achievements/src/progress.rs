@@ -66,8 +66,20 @@ pub fn progress(root: &Path) -> Progress {
         storage::read(&dir.join("unlocks.json")).unwrap_or_default();
     let mut games = BTreeMap::new();
     let mut hashes = HashMap::new();
-    for file in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let path = file.path();
+    // A folder is read in no fixed order, so sort it: the same card always gives the same
+    // list.
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|file| file.path())
+        .collect();
+    paths.sort();
+    let mut caches = Vec::new();
+    // One game can be cached under several ROM hashes, and only the copy last played
+    // knows the newest unlocks from the server. Count an unlock that any copy has.
+    let mut earned_on_server: HashMap<u32, BTreeSet<u32>> = HashMap::new();
+    for path in paths {
         // Game caches are named by ROM hash; the ledger, index and login are not.
         let hashed = path.file_stem().is_some_and(|stem| stem.len() == 32)
             && path.extension().is_some_and(|ext| ext == "json");
@@ -83,9 +95,14 @@ pub fn progress(root: &Path) -> Progress {
         if let Some(hash) = path.file_stem().and_then(|stem| stem.to_str()) {
             hashes.insert(hash.to_string(), game.id);
         }
+        earned_on_server.entry(game.id).or_default().extend(server);
+        caches.push(game);
+    }
+    for game in caches {
         if games.contains_key(&game.id) {
             continue;
         }
+        let server = earned_on_server.remove(&game.id).unwrap_or_default();
         let mut entries: Vec<Entry> = game
             .achievements
             .into_iter()
