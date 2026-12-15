@@ -233,6 +233,43 @@ impl SpamMenu {
         .max(1)
     }
 
+    /// Where left or right lands. In the games list that is the first game of the next
+    /// letter, or of the one before, as on slot's shelf; started games and the rest are
+    /// two runs of the alphabet. Inside a game it is a page of achievements. Both stop at
+    /// the ends of the list.
+    pub fn achievement_jump(&self, game: Option<usize>, at: usize, right: bool) -> usize {
+        let last = self.achievement_rows(game) - 1;
+        let at = at.min(last);
+        if game.is_some() {
+            return match right {
+                true => (at + LIST_PAGE).min(last),
+                false => at.saturating_sub(LIST_PAGE),
+            };
+        }
+        let group = |row: usize| {
+            let game = self.progress.games.get(row)?;
+            Some((game.earned() == 0, slot_store::initial(&game.title)))
+        };
+        let here = group(at);
+        match right {
+            true => (at..=last).find(|row| group(*row) != here).unwrap_or(last),
+            false => {
+                // The start of this letter's run, or of the run before when already there.
+                let start = |row: usize| {
+                    let run = group(row);
+                    (0..=row)
+                        .rev()
+                        .find(|r| group(*r) != run)
+                        .map_or(0, |r| r + 1)
+                };
+                match start(at) {
+                    first if first < at => first,
+                    first => start(first.saturating_sub(1)),
+                }
+            }
+        }
+    }
+
     /// Whether A on a row of the games list opens that game.
     pub fn achievement_opens(&self, game: Option<usize>) -> bool {
         game.is_none() && !self.progress.games.is_empty()
@@ -1092,6 +1129,49 @@ mod tests {
         assert_eq!(menu.text(QuickRow::RaStatus), "Syncing 40%");
         assert_eq!(menu.shelf_mark(&rom).as_deref(), Some("2/8"));
         assert_eq!(menu.shelf_mark(Path::new("Games/GBA/Other.gba")), None);
+    }
+
+    #[test]
+    fn left_and_right_jump_by_letter_in_the_games_and_by_page_inside_one() {
+        use slot_achievements::{Entry, GameProgress};
+        let game = |title: &str, earned: bool| GameProgress {
+            title: title.to_string(),
+            entries: (0..14)
+                .map(|n| Entry {
+                    title: format!("A{n}"),
+                    description: String::new(),
+                    points: 1,
+                    earned: match earned && n == 0 {
+                        true => Earned::Yes,
+                        false => Earned::No,
+                    },
+                })
+                .collect(),
+        };
+        let mut menu = SpamMenu::default();
+        // As the reader sorts them: started games, then the rest, each by title.
+        menu.progress.games = vec![
+            game("Mario", true),
+            game("Metroid", true),
+            game("Zelda", true),
+            game("Advance Wars", false),
+            game("Astro Boy", false),
+            game("Golden Sun", false),
+        ];
+        let right = |at| menu.achievement_jump(None, at, true);
+        let left = |at| menu.achievement_jump(None, at, false);
+        assert_eq!(
+            [right(0), right(1), right(2), right(3), right(5)],
+            [2, 2, 3, 5, 5]
+        );
+        assert_eq!(
+            [left(5), left(4), left(3), left(2), left(1), left(0)],
+            [3, 3, 2, 0, 0, 0]
+        );
+        let page = |at, to_right| menu.achievement_jump(Some(0), at, to_right);
+        assert_eq!([page(0, true), page(6, true), page(12, true)], [6, 12, 13]);
+        assert_eq!([page(13, false), page(4, false)], [7, 0]);
+        assert_eq!(SpamMenu::default().achievement_jump(None, 0, true), 0);
     }
 
     #[test]
