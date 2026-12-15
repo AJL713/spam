@@ -78,7 +78,7 @@ bt() {
 	AGS_RUN="$TMP/run" AGS_BT_STORE="$TMP/store" AGS_SLOTLINK="$TMP/bin/slotlink" \
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
-		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 \
+		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 \
 		AGS_SPAM_CONF="$TMP/spam.conf" AGS_BT_LOG="$TMP/btaudio.log" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
 		sh "$SCRIPT" "$@"
 }
@@ -198,11 +198,11 @@ bt once
 bt connect "$MAC" || fail "connect exited $?"
 [ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "connect did not route the headset again"
 
-# A reconnect that keeps failing is logged once, with what bluetoothctl said.
+# Each call that fails is logged with what bluetoothctl said; the passes without a call are not.
 reset yes no no
 make_fake bluetoothctl 'case "$1" in --timeout) echo "Failed to connect: org.bluez.Error.Failed";; info) echo "	Connected: no";; esac'
-bt once; bt once
-[ "$(grep -c "reconnect $MAC failed: Failed to connect" "$TMP/btaudio.log")" = 1 ] || fail "a failing reconnect was not logged exactly once"
+for n in 1 2 3 4 5; do bt once; done
+[ "$(grep -c "reconnect $MAC try . failed: Failed to connect" "$TMP/btaudio.log")" = 3 ] || fail "five passes logged $(grep -c "reconnect $MAC" "$TMP/btaudio.log") failed calls, not 3"
 [ ! -e "$TMP/run/slotbt.busy" ] || fail "scan left the busy flag"
 
 # Volume: BlueALSA is asked to leave volume to the headset, and the volume file says

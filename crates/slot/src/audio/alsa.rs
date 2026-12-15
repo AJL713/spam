@@ -28,6 +28,8 @@ const RELEASE_AFTER: Duration = Duration::from_secs(3);
 const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
 
 const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
+/// How many failed writes in one period are recovered before the output is reopened.
+const MAX_RECOVERIES: u8 = 4;
 
 /// BlueALSA's mixer: one playback control per connected headset.
 const BT_MIXER: &str = "bluealsa";
@@ -518,6 +520,10 @@ impl Playback {
 
     fn write(&self, pcm: *mut c_void, buf: &[i16], ring: &Ring) -> bool {
         let mut written = 0;
+        // An output that is gone, such as a headset whose BlueALSA stopped for deep sleep,
+        // can fail every write and still "recover". Without a limit this loop never ends
+        // and no sound reaches the speaker either.
+        let mut recovered = 0;
         while written < PERIOD_FRAMES {
             let at = written * CHANNELS as usize;
             let frames = unsafe {
@@ -532,6 +538,12 @@ impl Playback {
                 let err = unsafe { (self.alsa.recover)(pcm, frames as c_int, 1) };
                 if err < 0 {
                     eprintln!("slot: audio: {}", self.alsa.message(err));
+                    return false;
+                }
+                recovered += 1;
+                let leaves = self.usb.is_some() || self.bt.headset().is_some();
+                if leaves && recovered > MAX_RECOVERIES {
+                    eprintln!("slot: audio: the output keeps failing, reopening it");
                     return false;
                 }
                 continue;
