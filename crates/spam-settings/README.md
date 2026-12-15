@@ -8,6 +8,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 | System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. In a game, Settings > Bluetooth has the switch, Headset (A connects or disconnects) and Pair New Headset (A searches and pairs the headset in pairing mode) | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, twenty spam logos, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
+| System | Boot Logo Mode | Fixed, Random, Random Favorites | `Config/spam.conf` (`boot_logo_mode=`, `boot_logo_favorites=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
 | Tools | RetroAchievements | View Achievements | reads `Saves/RetroAchievements` |
 | Tools | RetroAchievements | Sync Before Sleep | `Config/power.conf` (`sync_before_sleep`) |
@@ -31,8 +32,15 @@ code only forwards the new rows there.
   and route change with what bluetoothctl said, for when a headset will not pair.
 - **Boot logo.** Left and right on the row change the logo. A opens a preview that shows
   the whole screen as the next power-on will: left and right browse, A uses the logo on
-  screen, X hides the bar, B goes back and changes nothing. The logo is written to the boot
-  partition a moment after it is chosen, so the next power-on shows it.
+  screen, X stars it as a favorite, Y hides the bar, B goes back and changes nothing. The
+  logo is written to the boot partition a moment after it is chosen, so the next power-on
+  shows it. The list runs: your own logo, Spam, Slot, the dark logos, then the two that
+  light the whole screen.
+- **Boot Logo Mode.** Fixed keeps the chosen logo. Random shows a different logo at every
+  power-on, and Random Favorites does the same among the starred ones (among all of them
+  while none is starred). The next logo is chosen and written as slot starts, so it is in
+  place however the handheld is turned off. `Config/spam.conf` holds `boot_logo_mode=` and
+  `boot_logo_favorites=`.
 - **Adding a shipped logo.** Each one is a small 24-bit bmp in `card/System/bootlogos`, a
   wordmark on one plain colour with that colour in its top-left pixel. slot centres it on a
   panel-sized fill of that colour, so one file suits every screen. Name the file after a new

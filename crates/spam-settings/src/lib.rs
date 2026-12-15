@@ -9,7 +9,7 @@ pub mod power;
 pub mod shelf;
 
 pub use bluetooth::{Bluetooth, BtEvent, BtView, Headset};
-pub use logo::BootLogo;
+pub use logo::{BootLogo, LogoMode};
 pub use power::PowerConf;
 
 /// spam's own settings file on the card. `power.conf` stays separate because the sleep

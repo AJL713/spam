@@ -155,6 +155,7 @@ pub enum QuickRow {
     SleepLidWake,
     SleepCpuScaling,
     BootLogo,
+    BootLogoMode,
     Achievements,
     RaEnabled,
     RaUsername,
@@ -175,7 +176,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 155 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 156 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -322,6 +323,7 @@ impl QuickRow {
         QuickRow::SleepLidWake,
         QuickRow::SleepCpuScaling,
         QuickRow::BootLogo,
+        QuickRow::BootLogoMode,
         QuickRow::Achievements,
         QuickRow::RaEnabled,
         QuickRow::RaUsername,
@@ -355,7 +357,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 10] = [
+    pub const SYSTEM: [QuickRow; 11] = [
         QuickRow::Wifi,
         QuickRow::Bluetooth,
         QuickRow::DateTime,
@@ -363,6 +365,7 @@ impl QuickRow {
         QuickRow::LidOff,
         QuickRow::Sleep,
         QuickRow::BootLogo,
+        QuickRow::BootLogoMode,
         QuickRow::BatteryDisplay,
         QuickRow::CheckUpdates,
         QuickRow::About,
@@ -632,7 +635,8 @@ impl QuickRow {
             | QuickRow::Nickname
             | QuickRow::Bluetooth
             | QuickRow::Sleep
-            | QuickRow::BootLogo => &QuickRow::SYSTEM,
+            | QuickRow::BootLogo
+            | QuickRow::BootLogoMode => &QuickRow::SYSTEM,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
             QuickRow::BtPower | QuickRow::BtHeadset | QuickRow::BtLink | QuickRow::BtQuickPair => {
                 &QuickRow::BLUETOOTH
@@ -853,6 +857,7 @@ impl QuickRow {
             QuickRow::SleepLidWake => "Wake on Lid Open",
             QuickRow::SleepCpuScaling => "CPU Scaling",
             QuickRow::BootLogo => "Boot Logo",
+            QuickRow::BootLogoMode => "Boot Logo Mode",
             QuickRow::Achievements => "RetroAchievements",
             QuickRow::RaEnabled => "Achievements",
             QuickRow::RaUsername => "Username",
@@ -1858,7 +1863,7 @@ fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoF
 pub type FacePair = [(TexId, u32, u32); 2];
 
 /// spam's rows whose value is free text (a headset name, a status), not a `QuickValue`.
-pub const SPAM_TEXT_ROWS: [QuickRow; 7] = [
+pub const SPAM_TEXT_ROWS: [QuickRow; 8] = [
     QuickRow::BtHeadset,
     QuickRow::BtLink,
     QuickRow::BtQuickPair,
@@ -1866,6 +1871,7 @@ pub const SPAM_TEXT_ROWS: [QuickRow; 7] = [
     QuickRow::RaPassword,
     QuickRow::RaStatus,
     QuickRow::BootLogo,
+    QuickRow::BootLogoMode,
 ];
 
 pub struct QuickMenuFaces {

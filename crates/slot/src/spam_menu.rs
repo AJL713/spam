@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use crate::networks::{Line, NetScreen};
 use slot_achievements::{Account, Earned, Progress, SyncStatus};
 use slot_ui::{QuickRow, QuickValue, SPAM_TEXT_ROWS};
-use spam_settings::{Bluetooth, BootLogo, BtEvent, BtView, Headset, PowerConf};
+use spam_settings::{Bluetooth, BootLogo, BtEvent, BtView, Headset, LogoMode, PowerConf};
 
 /// How often an open Bluetooth page looks at the headset state again.
 const REFRESH_MS: f64 = 1000.0;
@@ -44,12 +44,15 @@ pub struct LogoView {
     pub logo: BootLogo,
     /// This is the logo the next power-on shows.
     pub in_use: bool,
-    /// The bar naming the logo and the buttons is up. X hides it to leave only the logo.
+    /// Starred, so Random Favorites can pick it.
+    pub favorite: bool,
+    /// The bar naming the logo and the buttons is up. Y hides it to leave only the logo.
     pub bar: bool,
 }
 
-pub const LOGO_LEGEND: &str = "Left/Right: Browse   A: Use   X: Hide   B: Back";
+pub const LOGO_LEGEND: &str = "Left/Right: Browse   A: Use   X: Favorite   Y: Hide   B: Back";
 pub const LOGO_IN_USE: &str = "In Use";
+pub const LOGO_FAVORITE: &str = "Favorite";
 
 pub struct SpamMenu {
     card: Option<PathBuf>,
@@ -59,6 +62,8 @@ pub struct SpamMenu {
     /// The logo on screen while the preview is open. Browsing does not change `logo`.
     previewed: Option<BootLogo>,
     preview_bar: bool,
+    logo_mode: LogoMode,
+    logo_favorites: Vec<BootLogo>,
     bluetooth: Option<Bluetooth>,
     bt: BtView,
     /// Headsets the last search found that are not paired yet.
@@ -94,6 +99,8 @@ impl Default for SpamMenu {
             logo_due: None,
             previewed: None,
             preview_bar: true,
+            logo_mode: LogoMode::Fixed,
+            logo_favorites: Vec::new(),
             bluetooth: None,
             bt: BtView::default(),
             found: Vec::new(),
@@ -157,6 +164,8 @@ impl SpamMenu {
             card: Some(card.to_path_buf()),
             power: PowerConf::load(card),
             logo: BootLogo::load(card),
+            logo_mode: LogoMode::load(card),
+            logo_favorites: spam_settings::logo::favorites(card),
             bt: bluetooth.view(),
             bluetooth: Some(bluetooth),
             account: Account::load(card),
@@ -174,7 +183,11 @@ impl SpamMenu {
         .contains(&row.page())
             || matches!(
                 row,
-                QuickRow::Bluetooth | QuickRow::Sleep | QuickRow::BootLogo | QuickRow::Achievements
+                QuickRow::Bluetooth
+                    | QuickRow::Sleep
+                    | QuickRow::BootLogo
+                    | QuickRow::BootLogoMode
+                    | QuickRow::Achievements
             )
     }
 
@@ -464,6 +477,7 @@ impl SpamMenu {
             .to_string(),
             QuickRow::RaStatus => self.account_status(),
             QuickRow::BootLogo => self.logo.label().to_string(),
+            QuickRow::BootLogoMode => self.logo_mode.label().to_string(),
             _ => String::new(),
         }
     }
@@ -518,6 +532,8 @@ impl SpamMenu {
         };
         self.power = PowerConf::load(card);
         self.logo = BootLogo::load(card);
+        self.logo_mode = LogoMode::load(card);
+        self.logo_favorites = spam_settings::logo::favorites(card);
         self.account = Account::load(card);
         self.shelf_progress = spam_settings::shelf::shelf_progress(card);
         self.refresh_bluetooth();
@@ -567,6 +583,7 @@ impl SpamMenu {
                 self.save_power();
             }
             QuickRow::BootLogo => self.step_logo(right, now),
+            QuickRow::BootLogoMode => self.step_logo_mode(right),
             QuickRow::RaSyncWait => {
                 self.power.sync_before_sleep = !self.power.sync_before_sleep;
                 self.save_power();
@@ -597,12 +614,16 @@ impl SpamMenu {
             | QuickRow::SleepCpuScaling
             | QuickRow::RaSyncWait
             | QuickRow::RaShelf
+            | QuickRow::BootLogoMode
             | QuickRow::RaEnabled => self.step(row, true, now),
             QuickRow::BtLink => self.link(),
             QuickRow::BtQuickPair => self.quick_pair(),
             QuickRow::RaUsername => return Some(Entry::Username),
             QuickRow::RaPassword => return Some(Entry::Password),
-            QuickRow::BootLogo if self.card.is_some() => {
+            QuickRow::BootLogo => {
+                // A random mode may have changed the logo since the menu was loaded.
+                let card = self.card.as_deref()?;
+                self.logo = BootLogo::load(card);
                 self.previewed = Some(self.logo);
                 self.preview_bar = true;
                 return Some(Entry::LogoPreview);
@@ -617,6 +638,7 @@ impl SpamMenu {
         self.previewed.map(|logo| LogoView {
             logo,
             in_use: logo == self.logo,
+            favorite: self.logo_favorites.contains(&logo),
             bar: self.preview_bar,
         })
     }
@@ -630,6 +652,28 @@ impl SpamMenu {
     pub fn preview_step(&mut self, right: bool) {
         if let (Some(card), Some(logo)) = (&self.card, self.previewed) {
             self.previewed = Some(logo.step(card, right));
+        }
+    }
+
+    /// X in the preview: star the logo on screen, or take its star away.
+    pub fn preview_toggle_favorite(&mut self) {
+        let (Some(card), Some(logo)) = (&self.card, self.previewed) else {
+            return;
+        };
+        match spam_settings::logo::toggle_favorite(card, logo) {
+            Ok(_) => self.logo_favorites = spam_settings::logo::favorites(card),
+            Err(e) => eprintln!("slot: spam: could not save the favorite logos: {e}"),
+        }
+    }
+
+    fn step_logo_mode(&mut self, right: bool) {
+        let Some(card) = &self.card else {
+            return;
+        };
+        let mode = self.logo_mode.step(right);
+        match mode.save(card) {
+            Ok(()) => self.logo_mode = mode,
+            Err(e) => eprintln!("slot: spam: could not save the boot logo mode: {e}"),
         }
     }
 
@@ -859,7 +903,7 @@ mod tests {
     #[test]
     fn every_spam_row_is_owned_and_no_slot_row_is() {
         let owned = QuickRow::ALL.into_iter().filter(|r| SpamMenu::owns(*r));
-        assert_eq!(owned.count(), 19);
+        assert_eq!(owned.count(), 20);
         for row in [QuickRow::Wifi, QuickRow::LidOff, QuickRow::Romm] {
             assert!(!SpamMenu::owns(row), "{row:?}");
         }
@@ -924,8 +968,8 @@ mod tests {
         let mut menu = SpamMenu::load(card.path());
         assert_eq!(logo_text(&menu), "Spam");
         menu.step(QuickRow::BootLogo, true, 0.0);
-        assert_eq!(logo_text(&menu), "Sunset");
-        assert_eq!(BootLogo::load(card.path()), BootLogo::Sunset);
+        assert_eq!(logo_text(&menu), "Slot");
+        assert_eq!(BootLogo::load(card.path()), BootLogo::Slot);
         assert!(!installed.exists());
     }
 
@@ -945,12 +989,57 @@ mod tests {
         let view = menu.logo_view().unwrap();
         assert_eq!(
             (view.logo, view.in_use, view.bar),
-            (BootLogo::Sunset, false, false)
+            (BootLogo::Slot, false, false)
         );
         assert_eq!(BootLogo::load(card.path()), BootLogo::Spam);
         menu.preview_close();
         assert_eq!(menu.logo_view(), None);
         assert_eq!(logo_text(&menu), "Spam");
+    }
+
+    #[test]
+    fn x_in_the_preview_stars_the_logo_on_screen() {
+        let card = logo_card();
+        let mut menu = SpamMenu::load(card.path());
+        menu.open(QuickRow::BootLogo, 0.0);
+        menu.preview_step(true);
+        assert!(!menu.logo_view().unwrap().favorite);
+        menu.preview_toggle_favorite();
+        assert!(menu.logo_view().unwrap().favorite);
+        assert_eq!(
+            spam_settings::logo::favorites(card.path()),
+            [BootLogo::Slot]
+        );
+        assert!(SpamMenu::load(card.path())
+            .logo_favorites
+            .contains(&BootLogo::Slot));
+        menu.preview_toggle_favorite();
+        assert!(!menu.logo_view().unwrap().favorite);
+        assert_eq!(
+            BootLogo::load(card.path()),
+            BootLogo::Spam,
+            "a star picks nothing"
+        );
+    }
+
+    #[test]
+    fn the_logo_mode_row_steps_and_saves() {
+        let card = logo_card();
+        let mut menu = SpamMenu::load(card.path());
+        let mode_text = |menu: &SpamMenu| {
+            let at = SPAM_TEXT_ROWS
+                .iter()
+                .position(|row| *row == QuickRow::BootLogoMode)
+                .unwrap();
+            menu.texts()[at].clone()
+        };
+        assert_eq!(mode_text(&menu), "Fixed");
+        menu.step(QuickRow::BootLogoMode, true, 0.0);
+        assert_eq!(mode_text(&menu), "Random");
+        menu.open(QuickRow::BootLogoMode, 0.0);
+        assert_eq!(mode_text(&menu), "Random Favorites");
+        assert_eq!(LogoMode::load(card.path()), LogoMode::Favorites);
+        assert_eq!(mode_text(&SpamMenu::load(card.path())), "Random Favorites");
     }
 
     #[test]
@@ -961,8 +1050,8 @@ mod tests {
         menu.preview_step(false);
         menu.preview_use(0.0);
         assert_eq!(menu.logo_view(), None);
-        assert_eq!(logo_text(&menu), "Slot");
-        assert_eq!(BootLogo::load(card.path()), BootLogo::Slot);
+        assert_eq!(logo_text(&menu), "Sunset");
+        assert_eq!(BootLogo::load(card.path()), BootLogo::Sunset);
         menu.open(QuickRow::BootLogo, 0.0);
         assert!(
             menu.logo_view().unwrap().bar,
