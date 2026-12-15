@@ -51,9 +51,19 @@ pub struct LogoView {
     pub bar: bool,
 }
 
-pub const LOGO_LEGEND: &str = "Left/Right: Browse   A: Use   X: Favorite   Y: Hide   B: Back";
+/// The buttons of the preview, left to right. Each is its own piece of text: one long
+/// line is wider than a text face can be and loses its end.
+pub const LOGO_LEGEND: [&str; 5] = [
+    "Left/Right: Browse",
+    "A: Use",
+    "X: Favorite",
+    "Y: Hide",
+    "B: Back",
+];
 pub const LOGO_IN_USE: &str = "In Use";
 pub const LOGO_FAVORITE: &str = "Favorite";
+/// For a user's file slot cannot draw: not a 24-bit bmp, or larger than the screen.
+pub const LOGO_NO_PREVIEW: &str = "No Preview";
 
 pub struct SpamMenu {
     card: Option<PathBuf>,

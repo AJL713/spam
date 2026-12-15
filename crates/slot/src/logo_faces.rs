@@ -5,7 +5,7 @@ use slot_ui::{quick_value_face, UndoFace};
 
 use crate::app::{App, LogoFaces};
 use crate::bootlogo::Bmp;
-use crate::spam_menu::{LogoView, LOGO_FAVORITE, LOGO_IN_USE, LOGO_LEGEND};
+use crate::spam_menu::{LogoView, LOGO_FAVORITE, LOGO_IN_USE, LOGO_LEGEND, LOGO_NO_PREVIEW};
 
 #[derive(Default)]
 pub struct LogoSync {
@@ -13,17 +13,21 @@ pub struct LogoSync {
     /// The texture holds the logo on screen. A logo that cannot be shown leaves it stale.
     pictured: bool,
     name: Option<TexId>,
-    legend: Option<(TexId, u32, u32)>,
+    legend: Vec<(TexId, u32, u32)>,
     shown: Option<LogoView>,
 }
 
-/// The name in the bar, with whether the next power-on shows this logo and whether it
-/// is starred.
-pub fn name_of(view: LogoView) -> String {
-    let notes: Vec<&str> = [(view.in_use, LOGO_IN_USE), (view.favorite, LOGO_FAVORITE)]
-        .into_iter()
-        .filter_map(|(on, note)| on.then_some(note))
-        .collect();
+/// The name in the bar, with whether the next power-on shows this logo, whether it is
+/// starred, and a note when the screen is black because the file cannot be drawn.
+pub fn name_of(view: LogoView, pictured: bool) -> String {
+    let notes: Vec<&str> = [
+        (view.in_use, LOGO_IN_USE),
+        (view.favorite, LOGO_FAVORITE),
+        (!pictured, LOGO_NO_PREVIEW),
+    ]
+    .into_iter()
+    .filter_map(|(on, note)| on.then_some(note))
+    .collect();
     match notes.is_empty() {
         true => view.logo.label().to_string(),
         false => format!("{} ({})", view.logo.label(), notes.join(", ")),
@@ -70,20 +74,25 @@ impl LogoSync {
             };
         }
         let image = self.image.filter(|_| self.pictured);
-        let name: UndoFace = quick_value_face(&name_of(view), true);
+        let name: UndoFace = quick_value_face(&name_of(view, self.pictured), true);
         let name_id = put(compositor, &mut self.name, name.w, name.h, &name.rgba);
-        let legend = *self.legend.get_or_insert_with(|| {
-            let face = quick_value_face(LOGO_LEGEND, false);
-            (
-                compositor.create_texture(face.w, face.h, &face.rgba),
-                face.w,
-                face.h,
-            )
-        });
+        if self.legend.is_empty() {
+            self.legend = LOGO_LEGEND
+                .iter()
+                .map(|button| {
+                    let face = quick_value_face(button, false);
+                    (
+                        compositor.create_texture(face.w, face.h, &face.rgba),
+                        face.w,
+                        face.h,
+                    )
+                })
+                .collect();
+        }
         app.set_logo_faces(LogoFaces {
             image,
             name: (name_id, name.w, name.h),
-            legend,
+            legend: self.legend.clone(),
         });
         self.shown = Some(view);
     }
@@ -105,9 +114,10 @@ mod tests {
 
     #[test]
     fn the_bar_names_the_logo_and_what_is_true_of_it() {
-        assert_eq!(name_of(view(false, false)), "Sunset");
-        assert_eq!(name_of(view(true, false)), "Sunset (In Use)");
-        assert_eq!(name_of(view(false, true)), "Sunset (Favorite)");
-        assert_eq!(name_of(view(true, true)), "Sunset (In Use, Favorite)");
+        assert_eq!(name_of(view(false, false), true), "Sunset");
+        assert_eq!(name_of(view(true, false), true), "Sunset (In Use)");
+        assert_eq!(name_of(view(false, true), true), "Sunset (Favorite)");
+        assert_eq!(name_of(view(true, true), true), "Sunset (In Use, Favorite)");
+        assert_eq!(name_of(view(false, false), false), "Sunset (No Preview)");
     }
 }
