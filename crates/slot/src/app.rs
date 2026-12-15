@@ -613,8 +613,11 @@ fn shelled(colour: [u8; 3], finish: slot_store::ShellFinish) -> Cart {
     }
 }
 
-/// A POWER press this soon after the lid woke the device is the press that woke it.
-const WAKE_PRESS_MS: Millis = 1500;
+/// After a deep sleep, a POWER press this soon after the wake is the press that woke it.
+const WAKE_PRESS_MS: Millis = 8000;
+/// The wall clock running this far ahead of slot's own clock over a doze means the device
+/// was in deep sleep for part of it.
+const DEEP_SLEEP_GAP_MS: Millis = 3000;
 
 const UPDATE_DROP_MS: Millis = 500;
 const UPDATE_BOB_MS: f32 = 2800.0;
@@ -813,6 +816,9 @@ pub struct App {
     clock: f64,
     power: Option<Power>,
     dozed_at: Millis,
+    /// The wall clock when the lid closed. It runs on through a deep sleep and slot's own
+    /// clock does not, which is how a deep sleep is told from a doze.
+    dozed_wall: Option<std::time::SystemTime>,
     woke_on_press: bool,
     /// When the lid last woke the device, for the POWER press that follows it out of deep
     /// sleep.
@@ -1354,6 +1360,7 @@ impl App {
             clock: 0.0,
             power: None,
             dozed_at: 0,
+            dozed_wall: None,
             woke_on_press: false,
             woke_at: None,
             autosave_at: AUTOSAVE_MS,
@@ -11130,6 +11137,7 @@ impl App {
         self.polaroids = None;
         self.phase = Phase::Doze { cart };
         self.dozed_at = self.now();
+        self.dozed_wall = Some(std::time::SystemTime::now());
         self.radio.ask(RadioJob::Cool);
         if let Some(power) = &mut self.power {
             power.on_close();
@@ -11144,7 +11152,20 @@ impl App {
             Some(cart) => Phase::Playing { cart },
             None => Phase::Shelf,
         };
-        self.woke_at = Some(self.now());
+        // Only POWER ends a deep sleep, and the device has delivered that press more than
+        // two seconds after the open lid was seen. After a deep sleep the next press is
+        // that one, so it gets a long window; after a plain doze there is none to wait for.
+        let dozed_ms = self.now().saturating_sub(self.dozed_at);
+        let wall_ms = self
+            .dozed_wall
+            .take()
+            .and_then(|at| at.elapsed().ok())
+            .map_or(0, |d| d.as_millis() as Millis);
+        let slept = wall_ms > dozed_ms.saturating_add(DEEP_SLEEP_GAP_MS);
+        eprintln!(
+            "slot: woke, {dozed_ms} ms dozing, {wall_ms} ms by the clock, deep sleep {slept}"
+        );
+        self.woke_at = slept.then(|| self.now());
         if let Some(power) = &mut self.power {
             power.on_open();
         }

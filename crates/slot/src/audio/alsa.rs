@@ -30,6 +30,8 @@ const DEVICES: [&str; 4] = ["plug:default", "default", "plughw:0,0", "hw:0,0"];
 const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 /// How many failed writes in one period are recovered before the output is reopened.
 const MAX_RECOVERIES: u8 = 4;
+/// How long an output may take no sound at all before it is reopened.
+const STALL_MS: c_int = 2000;
 
 /// BlueALSA's mixer: one playback control per connected headset.
 const BT_MIXER: &str = "bluealsa";
@@ -42,6 +44,7 @@ type PcmOpen = unsafe extern "C" fn(*mut *mut c_void, *const c_char, c_int, c_in
 type PcmSetParams =
     unsafe extern "C" fn(*mut c_void, c_int, c_int, c_uint, c_uint, c_int, c_uint) -> c_int;
 type PcmWritei = unsafe extern "C" fn(*mut c_void, *const c_void, u64) -> i64;
+type PcmWait = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
 type PcmRecover = unsafe extern "C" fn(*mut c_void, c_int, c_int) -> c_int;
 type PcmDrop = unsafe extern "C" fn(*mut c_void) -> c_int;
 type PcmClose = unsafe extern "C" fn(*mut c_void) -> c_int;
@@ -163,6 +166,7 @@ struct Alsa {
     open: PcmOpen,
     set_params: PcmSetParams,
     writei: PcmWritei,
+    wait: Option<PcmWait>,
     recover: PcmRecover,
     drop: PcmDrop,
     close: PcmClose,
@@ -187,6 +191,7 @@ impl Alsa {
                 open: get!("snd_pcm_open"),
                 set_params: get!("snd_pcm_set_params"),
                 writei: get!("snd_pcm_writei"),
+                wait: lib.get(b"snd_pcm_wait\0").ok().map(|f| *f),
                 recover: get!("snd_pcm_recover"),
                 drop: get!("snd_pcm_drop"),
                 close: get!("snd_pcm_close"),
@@ -349,6 +354,8 @@ struct Playback {
     volume: Option<HeadsetVolume>,
     volume_refused: bool,
     quiet_until: Option<Instant>,
+    /// The last write gave up on an output that took no sound.
+    stalled: bool,
 }
 
 fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
@@ -367,6 +374,7 @@ fn play(ring: &Arc<Ring>, sample_rate: u32) -> Result<Playback, AudioError> {
         volume: None,
         volume_refused: false,
         quiet_until: None,
+        stalled: false,
     })
 }
 
@@ -449,7 +457,8 @@ impl Playback {
                 Some(pcm) => {
                     pace.reset();
                     if !self.write(pcm, &buf, ring) {
-                        if self.usb.is_none() && self.bt.headset().is_none() {
+                        let stalled = std::mem::take(&mut self.stalled);
+                        if self.usb.is_none() && self.bt.headset().is_none() && !stalled {
                             return;
                         }
                         if self.bt.failed() {
@@ -518,7 +527,7 @@ impl Playback {
         eprintln!("slot: audio volume taken back from the Bluetooth headset");
     }
 
-    fn write(&self, pcm: *mut c_void, buf: &[i16], ring: &Ring) -> bool {
+    fn write(&mut self, pcm: *mut c_void, buf: &[i16], ring: &Ring) -> bool {
         let mut written = 0;
         // An output that is gone, such as a headset whose BlueALSA stopped for deep sleep,
         // can fail every write and still "recover". Without a limit this loop never ends
@@ -526,6 +535,16 @@ impl Playback {
         let mut recovered = 0;
         while written < PERIOD_FRAMES {
             let at = written * CHANNELS as usize;
+            // On the device the speaker has stopped taking sound after a deep sleep, and a
+            // write then blocks for good: no sound, no move to a headset, a slow power-off.
+            // So the output is asked first, and one that stays full is reopened.
+            if let Some(wait) = self.alsa.wait {
+                if unsafe { wait(pcm, STALL_MS) } == 0 {
+                    eprintln!("slot: audio: the output stopped taking sound, reopening it");
+                    self.stalled = true;
+                    return false;
+                }
+            }
             let frames = unsafe {
                 (self.alsa.writei)(
                     pcm,
