@@ -68,9 +68,12 @@ fn rows_and_the_message_do_not_move_with_the_pointer_or_a_short_page() {
         at: 0,
         total: 12,
     };
-    // A message 28 high sits in the middle of the two rows kept for it.
-    assert!(message > net_paged_top(Canvas::FRAMED, paged, 5));
-    assert!(message + 28.0 < net_paged_top(Canvas::FRAMED, paged, 7));
+    // The message hangs just under the last row, and the list with its tallest message
+    // still ends above the legend.
+    let under = net_paged_top(Canvas::FRAMED, paged, 5);
+    assert!(message >= under && message < under + 10.0);
+    let top = net_paged_top(Canvas::FRAMED, paged, 0);
+    assert!(top > 0.0 && under + slot_ui::NOTE_H as f32 + top <= 428.0);
 }
 
 #[test]
@@ -80,8 +83,8 @@ fn a_note_wraps_instead_of_being_cut() {
         "25 points: complete all Machine Land stages without taking any damage or using a continue",
         656,
     );
-    assert_eq!((short.w, short.h), (656, slot_ui::NOTE_H));
-    assert_eq!((long.w, long.h), (656, slot_ui::NOTE_H));
+    assert_eq!(short.w, 656);
+    assert!(short.h < long.h && long.h <= slot_ui::NOTE_H);
     // Rows of pixels with ink in them: the long note uses more of its height.
     let inked = |face: &slot_ui::UndoFace| {
         let rows = face.rgba.chunks(face.w as usize * 4);

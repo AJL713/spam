@@ -64,9 +64,11 @@ const DETAIL_H: u32 = 28;
 
 /// The smallest a note's type goes before its text is cut instead.
 const NOTE_MIN_PX: f32 = 17.0;
-/// A note is as tall as two menu rows, the space a paged list keeps under its rows.
-pub const NOTE_H: u32 = 104;
 const NOTE_LINES: usize = 3;
+const NOTE_LINE_H: u32 = 26;
+/// The tallest a note is, which is the space a paged list keeps under its rows. A note of
+/// fewer lines is shorter, so it sits close under the list.
+pub const NOTE_H: u32 = NOTE_LINES as u32 * NOTE_LINE_H;
 
 /// A sentence under a list, such as how an achievement is earned. It wraps onto up to
 /// three lines and then shrinks a little before anything is cut, where `menu_detail_face`
@@ -81,13 +83,10 @@ pub fn menu_note_face(text: &str, max_w: u32) -> UndoFace {
     };
     let layout = text::fit(font, text, max_w as f32, NOTE_LINES, DETAIL_PX, NOTE_MIN_PX);
     let layout = balanced(font, layout, max_w as f32);
-    let mut rgba = vec![0u8; (max_w * NOTE_H * 4) as usize];
-    text::draw_centred(&mut rgba, max_w, NOTE_H, &layout, MENU_INK);
-    UndoFace {
-        rgba,
-        w: max_w,
-        h: NOTE_H,
-    }
+    let h = layout.lines.len().clamp(1, NOTE_LINES) as u32 * NOTE_LINE_H;
+    let mut rgba = vec![0u8; (max_w * h * 4) as usize];
+    text::draw_centred(&mut rgba, max_w, h, &layout, MENU_INK);
+    UndoFace { rgba, w: max_w, h }
 }
 
 /// Breaks the same words over the same number of lines, but as evenly as they go, so the
