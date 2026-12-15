@@ -48,6 +48,7 @@ jobs:
           file "$out/System/gambatte_libretro.so" | grep -q aarch64
           test -f "$out/System/launch_frontend.sh"
           test -f "$out/Config/retroachievements.toml.example"
+          test -f "$out/README.txt"
           test -f "$out/System/licenses/rcheevos-MIT.txt"
 
       - name: Package

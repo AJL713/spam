@@ -8,14 +8,12 @@ to the slot project.
 
 ## Status
 
-Early development, based on slot v1.16.0. Nothing has been released.
+Early development, based on slot v1.16.0. Nothing has been released. Bluetooth
+headsets, RetroAchievements, deep sleep and a boot logo picker are built in and under
+test on an RG SP.
 
-- **RetroAchievements:** ported, under test on a device. See
-  [crates/slot-achievements/README.md](crates/slot-achievements/README.md) for setup.
-- **Bluetooth audio:** built in, under test on a device. Pairing is done over SSH for
-  now. See [docs/bluetooth-audio.md](docs/bluetooth-audio.md).
-- **Deep sleep and CPU scaling:** built in, under test on a device. Closing the lid
-  suspends, and POWER wakes. See [docs/sleep-and-battery.md](docs/sleep-and-battery.md).
+**Installing a build or using these features? Read the [user guide](USER_GUIDE.md).**
+Every build also carries it as `README.txt`.
 
 ## Goals
 

@@ -1,0 +1,114 @@
+# spam user guide
+
+spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot) that adds Bluetooth
+headsets, RetroAchievements, deep sleep and a boot logo picker. Everything else works as
+in slot, so slot's guide at https://slot-cfw.fyi/guide/ covers games, saves, bezels and
+the rest. Please do not send spam problems to the slot project.
+
+Tested on the Anbernic RG SP with BaseOS 1.5.5. The other H700 handhelds slot supports
+get the same build but have not been tried.
+
+## Install or update a build
+
+You need a card that already runs slot on BaseOS. spam replaces slot's files on it and
+leaves your games, saves and settings alone.
+
+1. Download the build zip and unzip it. A build downloaded from GitHub Actions is a zip
+   inside a zip, so unzip twice. You end with a folder named like `spam-0b28351` that
+   holds `System`, `Config` and a few others.
+2. Power the handheld off and put its card in your computer. Use the card that holds
+   your `Games` folder.
+3. Copy everything **inside** the `spam-…` folder onto the top level of the card, and
+   answer yes to merge folders and replace files. Do not delete anything first:
+   `Games`, `Saves` and `Config` hold your games, saves and settings.
+4. Eject the card safely, put it back and power on.
+
+To go back to slot, copy a slot release onto the card the same way.
+
+## Bluetooth headsets
+
+Settings > System > Bluetooth Audio.
+
+- **Pair:** put the headset in pairing mode, open Headsets and press A on Search for
+  Headsets. After about 15 seconds the headsets found are listed. Press A on yours.
+- **Use:** a paired headset reconnects by itself, also after the lid was shut. In the
+  Headsets list A connects or disconnects one, and X twice forgets it.
+- **In a game:** the menu button's Settings > Bluetooth has the switch, Headset
+  (A connects or disconnects) and Pair New Headset.
+- **Volume:** the volume buttons move the headset's own volume. If yours is too quiet
+  or does not respond, add `bluetooth_volume=software` to `Config/spam.conf`.
+- **Trouble:** `Logs/btaudio.log` on the card records every search, pairing and connect.
+
+Only audio devices are listed. Controllers and keyboards are not supported.
+
+## RetroAchievements
+
+Softcore achievements for GB, GBC and GBA. You need a free account at
+https://retroachievements.org and Wi-Fi (Network, in the shelf menu).
+
+Sign in under Settings > Tools > RetroAchievements: turn the switch on, enter Username
+and Password, then restart. Status shows Signed In when it worked.
+
+To sign in from a computer instead, copy `Config/retroachievements.toml.example` to
+`Config/retroachievements.toml` and fill that copy in. **The file must end in `.toml`.
+spam does not read the `.example` file**, and filling that one in is the usual reason
+achievements stay off.
+
+```toml
+enabled = true
+username = "your-ra-username"
+password = "your-ra-password"
+```
+
+- **First time:** leave spam on the shelf with Wi-Fi connected until the sync icon by
+  the clock goes away. Each game downloads its achievements once, then works offline.
+- **Offline:** achievements earned without Wi-Fi are kept and sent on the next
+  connection.
+- **View Achievements** lists your downloaded games with earned over total. A opens a
+  game: each achievement is Earned, To Upload or Locked.
+- **Progress on Shelf** prints the count, such as `12/75`, under the selected game.
+- **Sync Before Sleep** (on by default) keeps Wi-Fi up after the lid closes until the
+  sync finishes, for 10 minutes at most.
+- Hardcore mode and leaderboards are not supported. A game only counts if your ROM is a
+  version RetroAchievements knows.
+- Keep `Saves/RetroAchievements` when you back up or move the card. It holds unlocks
+  that have not been sent yet.
+
+## Sleep and battery
+
+Closing the lid puts the handheld into deep sleep. Press POWER to wake it. It powers
+off by itself after the time in Power Off After. Settings > System > Sleep has Deep Sleep, Power Off After, Wake on Lid
+Open (uses more power asleep) and CPU Scaling (needs a restart).
+
+If the handheld will not wake, or games stutter, and you cannot reach the menu, put the
+card in a computer and create `Config/power.conf` with one or both of these lines:
+
+```
+suspend=off
+cpu_scaling=off
+```
+
+`suspend=off` brings back slot's behaviour, awake with the screen off. Other lines the
+file takes: `off_after_min=120`, `lid_wake=on`, `sync_before_sleep=off`. Delete a line
+to return to the default.
+
+## Boot logo
+
+Settings > System > Boot Logo. Left and right change the logo. A opens a full-screen
+preview: left and right browse, A uses the logo shown, B goes back without changing
+anything. The new logo shows at the next power-on.
+
+**Your own logo:** open slot's Server web page from a computer, choose Boot Logo and
+upload a `.bmp`. Or copy the file to `Config/bootlogo.bmp` on the card. Then set Boot
+Logo to Custom. Use a 24-bit BMP the size of the screen (720 x 480 on the RG SP). A
+smaller image is centred on black, so its background shows as a box unless it is black.
+
+## Files spam adds to the card
+
+| File | Holds |
+| --- | --- |
+| `Config/spam.conf` | Bluetooth switch, boot logo choice, shelf progress |
+| `Config/power.conf` | Sleep settings |
+| `Config/retroachievements.toml` | Your RetroAchievements account. Treat it as a password |
+| `Saves/RetroAchievements` | Downloaded achievements and unlocks |
+| `Logs/btaudio.log` | Bluetooth log |

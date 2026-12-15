@@ -599,6 +599,7 @@ tasks:
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
       - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
+      - cp USER_GUIDE.md {{.OUT}}/README.txt
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
         set -euo pipefail
@@ -650,6 +651,7 @@ tasks:
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
       - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
+      - cp USER_GUIDE.md {{.OUT}}/README.txt
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
         set -euo pipefail
