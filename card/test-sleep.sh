@@ -103,6 +103,23 @@ grep -qx 'lid off 180' "$TMP/calls.log" || fail "did not power off at the lid ti
 [ ! -e "$TMP/run/slot-sleep.pid" ] || fail "left its pid file"
 sed -n '1p' "$TMP/calls.log" | grep -q 'btaudio sleep' || fail "Bluetooth was not the first thing put to sleep"
 
+# POWER wakes it with the lid open, but the sensor reads shut for two more seconds. The
+# script must not sleep again.
+setup
+cat > "$TMP/bin/sleep" <<-END
+	#!/bin/sh
+	echo \$((\$(cat "$TMP/rtc/since_epoch") + \$1)) > "$TMP/rtc/since_epoch"
+	if [ "\$(cat "$TMP/state")" = mem ]; then
+		echo x >> "$TMP/looks"
+		[ "\$(wc -l < "$TMP/looks")" -ge 2 ] && echo 1 > "$TMP/psy/hallkey"
+	fi
+	exit 0
+END
+run
+grep -q 'staying awake' "$TMP/trace.log" || fail "a slow lid sensor was not waited for: $(cat "$TMP/trace.log" 2>/dev/null)"
+grep -q 'sleeping again' "$TMP/trace.log" && fail "slept again although the lid read open two seconds after the wake"
+grep -q 'lid off' "$TMP/calls.log" && fail "powered off after a wake with the lid open"
+
 setup
 echo "lid_wake=on" > "$TMP/power.conf"
 echo 1 > "$TMP/minutes"
