@@ -448,10 +448,10 @@ impl SpamMenu {
             QuickRow::BtLink => {
                 let connected = self.connected_headset();
                 match (connected, self.linking, self.bt.paired.is_empty()) {
-                    (_, true, _) => "Working...".to_string(),
+                    // The row says where the sound goes now, so A reads as a switch.
+                    (_, true, _) => "Switching...".to_string(),
                     (Some(h), _, _) => shortened(&h.name),
-                    (None, _, true) => "None Paired".to_string(),
-                    (None, _, false) => "Not Connected".to_string(),
+                    (None, _, _) => "Speaker".to_string(),
                 }
             }
             QuickRow::BtQuickPair => self.bt_note.to_string(),
@@ -1294,7 +1294,7 @@ mod tests {
         settle(&mut menu);
         // The in-game Headset row is the same switch.
         menu.open(QuickRow::BtLink, 0.0);
-        assert_eq!(menu.text(QuickRow::BtLink), "Working...");
+        assert_eq!(menu.text(QuickRow::BtLink), "Switching...");
         settle(&mut menu);
         assert_eq!(
             std::fs::read_to_string(&log).unwrap(),

@@ -5,7 +5,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 
 | Where | Row | What it does | Stored in |
 | --- | --- | --- | --- |
-| System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. In a game, Settings > Bluetooth has the switch, Headset (A connects or disconnects) and Pair New Headset (A searches and pairs the headset in pairing mode) | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
+| System | Bluetooth Audio | Switch, and Headsets: a list like the Wi-Fi networks, with paired headsets, found headsets and Search for Headsets. In a game, Settings > Bluetooth has the switch, Sound Output (shows the headset name or Speaker; A switches between them) and Pair New Headset (A searches and pairs the headset in pairing mode) | `Config/spam.conf` (`bluetooth=off`), BlueZ pairings |
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, Spam, Pink Dot, Sunset, Marker, Terminal, Outline, Cream, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |

@@ -844,7 +844,7 @@ impl QuickRow {
             QuickRow::Nickname => "Nickname",
             QuickRow::Bluetooth | QuickRow::BtPower => "Bluetooth Audio",
             QuickRow::BtHeadset => "Headsets",
-            QuickRow::BtLink => "Headset",
+            QuickRow::BtLink => "Sound Output",
             QuickRow::BtQuickPair => "Pair New Headset",
             QuickRow::PlayBluetooth => "Bluetooth",
             QuickRow::Sleep => "Sleep",

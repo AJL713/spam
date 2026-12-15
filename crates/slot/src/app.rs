@@ -632,6 +632,9 @@ fn shelled(colour: [u8; 3], finish: slot_store::ShellFinish) -> Cart {
     }
 }
 
+/// A POWER press this soon after the lid woke the device is the press that woke it.
+const WAKE_PRESS_MS: Millis = 1500;
+
 const UPDATE_DROP_MS: Millis = 500;
 const UPDATE_BOB_MS: f32 = 2800.0;
 const UPDATE_BOB_PX: f32 = 7.0;
@@ -836,6 +839,9 @@ pub struct App {
     sync_hold: Option<Millis>,
     /// The file that tells the sleep scripts to wait.
     sync_busy: Option<PathBuf>,
+    /// When the lid last woke the device, for the POWER press that follows it out of deep
+    /// sleep.
+    woke_at: Option<Millis>,
     autosave_at: Millis,
     resume_at: Millis,
     loading: Option<LoadingMark>,
@@ -1379,6 +1385,7 @@ impl App {
             sync_pending: false,
             sync_hold: None,
             sync_busy: None,
+            woke_at: None,
             autosave_at: AUTOSAVE_MS,
             resume_at: RESUME_MS,
             loading: None,
@@ -6110,8 +6117,14 @@ impl App {
                     self.end_link();
                     return;
                 }
-                self.woke_on_press = matches!(self.phase, Phase::Doze { .. });
-                if self.woke_on_press {
+                // Out of deep sleep the open lid can be seen before the POWER press that woke
+                // the device. That press has done its job: it must not send it back to sleep.
+                let just_woke = self
+                    .woke_at
+                    .take()
+                    .is_some_and(|at| self.now().saturating_sub(at) < WAKE_PRESS_MS);
+                self.woke_on_press = just_woke || matches!(self.phase, Phase::Doze { .. });
+                if matches!(self.phase, Phase::Doze { .. }) {
                     self.wake();
                 }
                 return self.flush_resume();
@@ -11381,6 +11394,7 @@ impl App {
             Some(cart) => Phase::Playing { cart },
             None => Phase::Shelf,
         };
+        self.woke_at = Some(self.now());
         if let Some(power) = &mut self.power {
             power.on_open();
         }
