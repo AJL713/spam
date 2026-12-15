@@ -8,6 +8,10 @@ the rest. Please do not send spam problems to the slot project.
 Tested on the Anbernic RG SP with BaseOS 1.5.5. The other H700 handhelds slot supports
 get the same build but have not been tried.
 
+> **Power off fully before you remove or insert the card.** Closing the lid only puts the
+> handheld to sleep, and swapping the card while it sleeps can corrupt it. Hold POWER for
+> about 10 seconds, until the screen and the LED are off, then take the card out.
+
 ## Install or update a build
 
 You need a card that already runs slot on BaseOS. spam replaces slot's files on it and
@@ -16,8 +20,8 @@ leaves your games, saves and settings alone.
 1. Download the build zip and unzip it. A build downloaded from GitHub Actions is a zip
    inside a zip, so unzip twice. You end with a folder named like `spam-0b28351` that
    holds `System`, `Config` and a few others.
-2. Power the handheld off and put its card in your computer. Use the card that holds
-   your `Games` folder.
+2. Power the handheld off fully (see the warning above) and put its card in your
+   computer. Use the card that holds your `Games` folder.
 3. Copy everything **inside** the `spam-…` folder onto the top level of the card, and
    answer yes to merge folders and replace files. Do not delete anything first:
    `Games`, `Saves` and `Config` hold your games, saves and settings.
