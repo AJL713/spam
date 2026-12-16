@@ -7,12 +7,13 @@ spam is a fork of slot (a Rust frontend for the Anbernic RG SP handheld, running
 - Bugs: add logging first, then fix from evidence. No guess-fixes.
 - Bigger than a small fix: post a short plan and wait for the owner's OK before coding.
 - Never edit the same files in two threads at once.
-- Never commit secrets: no RetroAchievements credentials (`retroachievements.toml`), no Wi-Fi passwords, no home IPs, no device passwords. Only `*.toml.example` files are committed.
+- Never commit secrets: no RetroAchievements credentials (`retroachievements.toml`), no Wi-Fi passwords, no home IPs, no device passwords. Only `*.toml.example` files are committed. Enforced by a hook (`.claude/hooks/block-secrets.sh`, set up in `.claude/settings.json`) that blocks Claude's `git commit`/`git push`; never bypass it, fix the content.
+- Before asking the owner to merge, run `/review-pr` (a fresh-context review for bugs, not style) and fix or answer what it finds.
 - Keep this file, `CONTRIBUTING.md` and `USER_GUIDE.md` current when conventions or user-facing features change.
 
 ## Commands (see `taskfile.yml`, `task --list`)
 - `task fmt:check`, `task lint`, `task lint:device`, `task test`: all must pass (CI runs lint).
-- `task test:card`: tests for the shell scripts in `card/` (runs anywhere).
+- `task test:card`, `task test:hooks`: tests for the card shell scripts and the secret-blocking hook (run anywhere).
 - `task dist:device`: builds the SD card tree. `build:device` uses an arm64 Docker container, which is slow under emulation, so prefer CI builds from Windows or Linux.
 - On Linux only these run: fmt, `lint:device`, `test:card`, per-crate unit tests. Host `task lint`/`task test` need macOS (macOS-gated code, built cores).
 
@@ -31,7 +32,11 @@ spam is a fork of slot (a Rust frontend for the Anbernic RG SP handheld, running
 - User-facing change means update `USER_GUIDE.md` (shipped on the card as README.txt).
 - `Config/bootlogo.bmp` is shown as-is on black, so use a full 720x480 image.
 
+## Skills (`.claude/skills/`, run as slash commands)
+- `/review-pr [PR or branch]`: fresh-eyes correctness review.
+- `/device-test [build]`: install a build on the SD card and the on-device test checklist.
+- `/release [version]`: release checklist.
+
 ## Testing on the device
-- Nothing hardware-related is "done" until Alberto has tested it on the handheld; say clearly what was and was not device-tested.
-- Power the handheld fully off (hold POWER ~10 s) before removing or swapping the SD card. Never swap it while asleep: it corrupts FAT. A new build needs a full power-off to take effect.
-- Device test checklist: boot logo, game launch, RetroAchievements login and unlock, Bluetooth pair/reconnect after lid close and after power-off, sleep and wake, battery.
+- Nothing hardware-related is "done" until Alberto has tested it on the handheld (`/device-test`); say clearly what was and was not device-tested.
+- Power the handheld fully off (hold POWER ~10 s) before removing or swapping the SD card. Never swap it while asleep: it corrupts FAT.

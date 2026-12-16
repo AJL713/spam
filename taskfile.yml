@@ -144,6 +144,7 @@ tasks:
       - task: lint:nds
       - task: test
       - task: test:card
+      - task: test:hooks
 
   test:card:
     desc: Test the scripts slot ships on the card, off-device
@@ -156,6 +157,11 @@ tasks:
       - sh card/test-coresave.sh
       - sh card/test-launch.sh
       - sh card/test-repair.sh
+
+  test:hooks:
+    desc: Test the Claude Code secret-blocking hook
+    cmds:
+      - sh .claude/hooks/test-block-secrets.sh
 
   core:
     desc: >-
