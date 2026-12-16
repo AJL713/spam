@@ -135,7 +135,7 @@ fn no_baseos_target_means_no_baseos_offer() {
 }
 
 fn v1_11() -> String {
-    release_json("v1.11.0", "slot-v1.11.0-h700.zip", DIGEST)
+    release_json("v1.11.0", "spam-v1.11.0-h700.zip", DIGEST)
 }
 
 fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -150,11 +150,11 @@ fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
 
 fn release_zip(extra: &[(&str, &[u8])]) -> Vec<u8> {
     let mut entries: Vec<(&str, &[u8])> = vec![
-        ("slot-v1.12.0/System/slot", b"bin"),
-        ("slot-v1.12.0/System/launch_frontend.sh", b"sh"),
-        ("slot-v1.12.0/System/mgba_libretro.so", b"mgba"),
-        ("slot-v1.12.0/System/gpsp_libretro.so", b"gpsp"),
-        ("slot-v1.12.0/System/gambatte_libretro.so", b"gambatte"),
+        ("spam-v1.12.0/System/slot", b"bin"),
+        ("spam-v1.12.0/System/launch_frontend.sh", b"sh"),
+        ("spam-v1.12.0/System/mgba_libretro.so", b"mgba"),
+        ("spam-v1.12.0/System/gpsp_libretro.so", b"gpsp"),
+        ("spam-v1.12.0/System/gambatte_libretro.so", b"gambatte"),
     ];
     entries.extend_from_slice(extra);
     zip_of(&entries)
@@ -166,7 +166,7 @@ fn parse_release_reads_the_version_url_and_digest() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/AJL713/spam/releases/download/v1.11.0/slot-v1.11.0-h700.zip"
+        "https://github.com/AJL713/spam/releases/download/v1.11.0/spam-v1.11.0-h700.zip"
     );
     assert_eq!(r.size, 6919551);
     assert_eq!(&r.sha256[..2], &[0xe7, 0x8b]);
@@ -174,7 +174,7 @@ fn parse_release_reads_the_version_url_and_digest() {
 
 #[test]
 fn parse_release_refuses_a_release_without_the_h700_zip() {
-    let json = release_json("v1.11.0", "slot-v1.11.0-other.zip", DIGEST);
+    let json = release_json("v1.11.0", "spam-v1.11.0-other.zip", DIGEST);
     assert_eq!(parse_release(&json, Device::H700), Err(UpdateFail::Bad));
 }
 
@@ -188,7 +188,7 @@ fn parse_release_refuses_a_manifest_without_stable() {
 
 #[test]
 fn parse_release_refuses_a_release_with_a_short_digest() {
-    let json = release_json("v1.11.0", "slot-v1.11.0-h700.zip", "e78b27");
+    let json = release_json("v1.11.0", "spam-v1.11.0-h700.zip", "e78b27");
     assert_eq!(parse_release(&json, Device::H700), Err(UpdateFail::Bad));
 }
 
@@ -226,8 +226,8 @@ fn verify_rejects_one_flipped_byte() {
 fn stage_unpacks_only_system_and_writes_the_manifest_last() {
     let d = tempfile::tempdir().unwrap();
     let zip = release_zip(&[
-        ("slot-v1.12.0/System/bezels/640x480.png", b"png"),
-        ("slot-v1.12.0/Games/GBA/x.gba", b"rom"),
+        ("spam-v1.12.0/System/bezels/640x480.png", b"png"),
+        ("spam-v1.12.0/Games/GBA/x.gba", b"rom"),
     ]);
     stage(d.path(), &zip).unwrap();
     let new = d.path().join("System.new");
@@ -269,9 +269,9 @@ fn stage_replaces_an_old_staging_folder() {
 fn stage_refuses_a_zip_missing_a_core() {
     let d = tempfile::tempdir().unwrap();
     let zip = zip_of(&[
-        ("slot-v1.12.0/System/slot", b"bin"),
-        ("slot-v1.12.0/System/launch_frontend.sh", b"sh"),
-        ("slot-v1.12.0/System/mgba_libretro.so", b"mgba"),
+        ("spam-v1.12.0/System/slot", b"bin"),
+        ("spam-v1.12.0/System/launch_frontend.sh", b"sh"),
+        ("spam-v1.12.0/System/mgba_libretro.so", b"mgba"),
     ]);
     assert_eq!(stage(d.path(), &zip), Err(UpdateFail::Bad));
     assert!(!d.path().join("System.new").exists());
@@ -281,10 +281,10 @@ fn stage_refuses_a_zip_missing_a_core() {
 fn ota_bundle_carries_gambatte() {
     let d = tempfile::tempdir().unwrap();
     let zip = zip_of(&[
-        ("slot-v1.12.0/System/slot", b"bin"),
-        ("slot-v1.12.0/System/launch_frontend.sh", b"sh"),
-        ("slot-v1.12.0/System/mgba_libretro.so", b"mgba"),
-        ("slot-v1.12.0/System/gpsp_libretro.so", b"gpsp"),
+        ("spam-v1.12.0/System/slot", b"bin"),
+        ("spam-v1.12.0/System/launch_frontend.sh", b"sh"),
+        ("spam-v1.12.0/System/mgba_libretro.so", b"mgba"),
+        ("spam-v1.12.0/System/gpsp_libretro.so", b"gpsp"),
     ]);
     assert_eq!(stage(d.path(), &zip), Err(UpdateFail::Bad));
     stage(d.path(), &release_zip(&[])).unwrap();
@@ -297,7 +297,7 @@ fn an_entry_outside_system_is_never_written() {
     let top = tempfile::tempdir().unwrap();
     let root = top.path().join("card");
     std::fs::create_dir_all(&root).unwrap();
-    let zip = release_zip(&[("slot-v1.12.0/System/../../escape", b"x")]);
+    let zip = release_zip(&[("spam-v1.12.0/System/../../escape", b"x")]);
     assert_eq!(stage(&root, &zip), Err(UpdateFail::Bad));
     assert!(!root.join("escape").exists());
     assert!(!top.path().join("escape").exists());
@@ -698,11 +698,11 @@ fn both_zips() -> String {
   "stable": {{
     "version": "1.11.0",
     "tag": "v1.11.0",
-    "zip": "slot-v1.11.0-h700.zip",
+    "zip": "spam-v1.11.0-h700.zip",
     "size": 6919551,
     "sha256": "{DIGEST}",
     "rgdsplus": {{
-      "zip": "slot-v1.11.0-rgdsplus.zip",
+      "zip": "spam-v1.11.0-rgdsplus.zip",
       "size": 8000000,
       "sha256": "{DS_DIGEST}"
     }}
@@ -717,7 +717,7 @@ fn parse_release_gives_the_ds_plus_its_own_zip() {
     assert_eq!(r.version, "1.11.0");
     assert_eq!(
         r.url,
-        "https://github.com/AJL713/spam/releases/download/v1.11.0/slot-v1.11.0-rgdsplus.zip"
+        "https://github.com/AJL713/spam/releases/download/v1.11.0/spam-v1.11.0-rgdsplus.zip"
     );
     assert_eq!(r.size, 8000000);
     assert_eq!(&r.sha256[..2], &[0xaa, 0x8b]);
@@ -727,7 +727,7 @@ fn parse_release_gives_the_ds_plus_its_own_zip() {
 fn parse_release_keeps_the_h700_zip_for_the_sps() {
     let r = parse_release(&both_zips(), Device::H700).unwrap();
     assert!(
-        r.url.ends_with("/v1.11.0/slot-v1.11.0-h700.zip"),
+        r.url.ends_with("/v1.11.0/spam-v1.11.0-h700.zip"),
         "{}",
         r.url
     );
@@ -744,7 +744,7 @@ fn a_ds_plus_refuses_a_manifest_without_its_zip() {
 
 #[test]
 fn a_ds_plus_refuses_a_zip_named_for_another_device() {
-    let json = both_zips().replace("slot-v1.11.0-rgdsplus.zip", "slot-v1.11.0-h700.zip");
+    let json = both_zips().replace("spam-v1.11.0-rgdsplus.zip", "spam-v1.11.0-h700.zip");
     assert_eq!(parse_release(&json, Device::RgDsPlus), Err(UpdateFail::Bad));
 }
 
@@ -771,7 +771,7 @@ fn a_check_on_the_ds_plus_offers_the_ds_plus_zip() {
         panic!("no offer: {event:?}");
     };
     assert!(
-        offers[0].url.ends_with("slot-v1.11.0-rgdsplus.zip"),
+        offers[0].url.ends_with("spam-v1.11.0-rgdsplus.zip"),
         "{}",
         offers[0].url
     );

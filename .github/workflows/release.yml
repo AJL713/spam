@@ -1,0 +1,189 @@
+name: release
+
+# Builds the SD card zip from main and publishes it as a GitHub release, together with
+# versions.json, the small file the handheld reads for "Check for Updates".
+#
+# Start it by hand: Actions > release > Run workflow, on main, with a version like 0.1.0.
+# It creates the tag v0.1.0 itself. CHANGELOG.md must already have a "## [0.1.0]" section,
+# which becomes the release notes.
+#
+# A pre-release is for testers: it gets a download page, but handhelds are never offered
+# it as an update, because they only read the latest full release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without the v, such as 0.1.0
+        required: true
+        type: string
+      prerelease:
+        description: Pre-release (testers only, not offered as an in-app update)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  checked:
+    name: ready to release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version, the branch and the changelog
+        run: |
+          set -eu
+          echo "$VERSION" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' \
+            || { echo "::error::'$VERSION' is not a version like 0.1.0"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] \
+            || { echo "::error::Releases are made from main, not $GITHUB_REF_NAME"; exit 1; }
+          grep -Fq "## [$VERSION]" CHANGELOG.md \
+            || { echo "::error::CHANGELOG.md has no '## [$VERSION]' section"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION already exists"; exit 1
+          fi
+
+      - name: Refuse a commit whose checks failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", ")')
+          [ -z "$failed" ] || { echo "::error::Checks failed on $GITHUB_SHA: $failed"; exit 1; }
+
+  build:
+    name: card tree
+    needs: checked
+    runs-on: ubuntu-24.04-arm
+    container: rust:1-bullseye
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install zip, cmake, jq, Task and Bun
+        run: |
+          set -eu
+          sed -i '/bullseye-security/d' /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends zip unzip cmake file jq
+          curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin
+          curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local bash -s "bun-v1.2.6"
+
+      - name: Build the tree
+        env:
+          # Stamped into the program; the updater compares it with versions.json.
+          SLOT_VERSION: ${{ inputs.version }}
+        run: task dist:device OUT="spam-v$VERSION"
+
+      - name: Check what is about to ship
+        run: |
+          set -eu
+          out="spam-v$VERSION"
+          file "$out/System/slot" | grep -q aarch64
+          file "$out/System/mgba_libretro.so" | grep -q aarch64
+          file "$out/System/gpsp_libretro.so" | grep -q aarch64
+          file "$out/System/gambatte_libretro.so" | grep -q aarch64
+          test -x "$out/System/slot"
+          test -f "$out/System/launch_frontend.sh"
+          test -f "$out/README.txt"
+          test -f "$out/System/licenses/rcheevos-MIT.txt"
+
+          # The source the GPL and MPL ask us to hand over with the cores.
+          gpsp_src_sha="$(cat vendor/gpsp-src.sha)"
+          test -f "$out/System/licenses/gpsp-${gpsp_src_sha}.tar.gz"
+          test -f "$out/System/licenses/gpsp-${gpsp_src_sha}.meta"
+          for p in cores/gpsp/*.patch; do
+            test -f "$out/System/licenses/gpsp-$(basename "$p")"
+          done
+          gambatte_src_sha="$(cat vendor/gambatte-src.sha)"
+          test -f "$out/System/licenses/gambatte-${gambatte_src_sha}.tar.gz"
+          test -f "$out/System/licenses/gambatte-${gambatte_src_sha}.meta"
+          for p in cores/gambatte/*.patch; do
+            test -f "$out/System/licenses/gambatte-$(basename "$p")"
+          done
+          mgba_src_commit="$(grep '^commit=' vendor/mgba_libretro.so.meta | cut -d= -f2)"
+          test -f "$out/System/licenses/mgba-${mgba_src_commit}.meta"
+          for p in cores/mgba/*.patch; do
+            test -f "$out/System/licenses/mgba-$(basename "$p")"
+          done
+
+      - name: Check nothing personal is in the build
+        run: |
+          set -eu
+          out="spam-v$VERSION"
+          # Outside System, a build may only hold the guide, the empty account template
+          # and the Bezels, Labels and Wallpapers notes. No accounts, Wi-Fi, logs or saves.
+          extra="$(cd "$out" && find . -type f ! -path './System/*' \
+            | grep -Ev '^\./(README\.txt|Config/retroachievements\.toml\.example|(Bezels|Labels|Wallpapers)/.*)$' || true)"
+          [ -z "$extra" ] || { echo "::error::Unexpected files in the build: $extra"; exit 1; }
+          ! grep -Eq '^(username|password|token) *= *"[^"]' "$out/Config/retroachievements.toml.example"
+          found="$(find "$out" -name '*.log' -o -name 'wifi.conf' -o -name 'retroachievements.toml' -o -name 'spam.conf')"
+          [ -z "$found" ] || { echo "::error::Personal files in the build: $found"; exit 1; }
+
+      - name: Package and describe
+        run: |
+          set -eu
+          out="spam-v$VERSION"
+          zip="$out-h700.zip"
+          zip -qry "$zip" "$out"
+          jq -n --arg v "$VERSION" --arg zip "$zip" \
+            --argjson size "$(stat -c %s "$zip")" \
+            --arg sha "$(sha256sum "$zip" | cut -d' ' -f1)" \
+            '{stable: {version: $v, tag: "v\($v)", zip: $zip, size: $size, sha256: $sha}}' > versions.json
+          cat versions.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            spam-v${{ inputs.version }}-h700.zip
+            versions.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -eu
+          awk -v head="## [$VERSION]" '
+            index($0, head) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found && /^# / { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          test -s notes.md
+          flags=""
+          [ "$PRERELEASE" = true ] && flags="--prerelease"
+          gh release create "v$VERSION" "spam-v$VERSION-h700.zip" versions.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "spam v$VERSION" --notes-file notes.md $flags

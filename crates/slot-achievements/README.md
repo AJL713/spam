@@ -1,8 +1,11 @@
 # RetroAchievements
 
 > **In spam:** this crate was ported from [pvaibhav/slot](https://github.com/pvaibhav/slot)
-> and this document was written for that fork. One thing below is not in spam yet:
+> and this document was written for that fork, so it says "slot" throughout. Where it
+> differs, the [user guide](../../USER_GUIDE.md) is right:
 >
+> - **spam has an account menu and an achievement list** (Settings > Tools >
+>   RetroAchievements), which this document says do not exist.
 > - **Carts do not wear the trophy seal.**
 
 slot can earn **softcore GB, GBC, and GBA achievements**, online or offline, with a short in-game

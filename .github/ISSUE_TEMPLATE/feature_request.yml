@@ -1,0 +1,19 @@
+name: Idea
+description: Suggest a feature or a change
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like spam to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter to you?
+  - type: input
+    id: prior
+    attributes:
+      label: Does another firmware already do this well?
+      placeholder: NextUI, MinUI, muOS, Knulli ...

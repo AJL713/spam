@@ -491,22 +491,22 @@ fn a_usb_dac_replaces_the_onboard_codec() {
 fn only_a_bluetooth_address_names_a_headset() {
     use slot::audio::bt::{address, device};
     assert_eq!(
-        address("BC:80:4E:75:77:28\n").as_deref(),
-        Some("BC:80:4E:75:77:28")
+        address("AA:BB:CC:DD:EE:FF\n").as_deref(),
+        Some("AA:BB:CC:DD:EE:FF")
     );
     for bad in [
         "",
-        "bc:80:4e:75:77:28",
-        "BC:80:4E:75:77",
-        "BC:80:4E:75:77:28,PROFILE=sco",
+        "aa:bb:cc:dd:ee:ff",
+        "AA:BB:CC:DD:EE",
+        "AA:BB:CC:DD:EE:FF,PROFILE=sco",
         "BC-80-4E-75-77-28",
         "default",
     ] {
         assert_eq!(address(bad), None, "{bad:?} passed as an address");
     }
     assert_eq!(
-        device("BC:80:4E:75:77:28"),
-        "bluealsa:DEV=BC:80:4E:75:77:28,PROFILE=a2dp"
+        device("AA:BB:CC:DD:EE:FF"),
+        "bluealsa:DEV=AA:BB:CC:DD:EE:FF,PROFILE=a2dp"
     );
 }
 
@@ -516,10 +516,10 @@ fn a_route_file_names_the_connected_headset() {
     let d = tempfile::tempdir().unwrap();
     let route = d.path().join("slotbt.audio");
     assert_eq!(connected_headset(&route), None);
-    std::fs::write(&route, "BC:80:4E:75:77:28\n").unwrap();
+    std::fs::write(&route, "AA:BB:CC:DD:EE:FF\n").unwrap();
     assert_eq!(
         connected_headset(&route).as_deref(),
-        Some("BC:80:4E:75:77:28")
+        Some("AA:BB:CC:DD:EE:FF")
     );
     std::fs::write(&route, "garbage").unwrap();
     assert_eq!(connected_headset(&route), None);
@@ -528,7 +528,7 @@ fn a_route_file_names_the_connected_headset() {
 #[test]
 fn a_headset_that_will_not_open_gives_the_sound_back_to_the_speaker() {
     use slot::audio::bt::Route;
-    let headset = || Some("BC:80:4E:75:77:28".to_string());
+    let headset = || Some("AA:BB:CC:DD:EE:FF".to_string());
     let mut route = Route::default();
     assert_eq!(route.headset(), None);
     assert!(!route.failed(), "a speaker fault was blamed on a headset");
@@ -538,7 +538,7 @@ fn a_headset_that_will_not_open_gives_the_sound_back_to_the_speaker() {
         "a new headset did not reopen the output"
     );
     assert!(!route.see(headset()), "the same report reopened the output");
-    assert_eq!(route.headset(), Some("BC:80:4E:75:77:28"));
+    assert_eq!(route.headset(), Some("AA:BB:CC:DD:EE:FF"));
 
     assert!(!route.failed());
     assert!(!route.failed());
@@ -560,7 +560,7 @@ fn a_headset_that_will_not_open_gives_the_sound_back_to_the_speaker() {
         route.see(headset()),
         "a reconnected headset was not tried again"
     );
-    assert_eq!(route.headset(), Some("BC:80:4E:75:77:28"));
+    assert_eq!(route.headset(), Some("AA:BB:CC:DD:EE:FF"));
     assert!(route.see(None), "a lost headset did not reopen the output");
 }
 

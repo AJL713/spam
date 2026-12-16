@@ -1,0 +1,87 @@
+name: Bug report
+description: Something in spam does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing spam. Please do not paste passwords, your Wi-Fi name, or the files
+        `Config/retroachievements.toml` and `Config/wifi.conf`.
+  - type: input
+    id: build
+    attributes:
+      label: spam build
+      description: The version or the name of the zip you installed.
+      placeholder: v0.1.0, or spam-0641493
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Handheld
+      options:
+        - Anbernic RG SP
+        - Anbernic RG 34XX
+        - Anbernic RG 34XXSP
+        - Other (say which below)
+    validations:
+      required: true
+  - type: input
+    id: baseos
+    attributes:
+      label: BaseOS version
+      placeholder: 1.5.5
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Bluetooth audio
+        - RetroAchievements
+        - Sleep and battery
+        - Boot logo
+        - Updates
+        - Installing
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open Settings > System > Bluetooth Audio
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: accessory
+    attributes:
+      label: Headset or game, if it matters
+      placeholder: Sony WH-1000XM4, or Pokemon Emerald (USA)
+  - type: dropdown
+    id: stock
+    attributes:
+      label: Does it also happen on plain slot?
+      options:
+        - I have not tried
+        - "No, only on spam"
+        - "Yes, on slot too"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        From the Logs folder on the card (btaudio.log for Bluetooth, slot.log for the rest).
+        Read the log first and remove your Wi-Fi name or anything else personal.
+      render: text
