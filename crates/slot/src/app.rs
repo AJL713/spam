@@ -1440,6 +1440,11 @@ impl App {
         app.state = read_slot_state(root);
         let turbo_off = slot_store::legacy_turbo_off(root);
         app.give_wallpapers(root);
+        match spam_settings::wallpaper::give(root) {
+            Ok(copied) if !copied.is_empty() => eprintln!("spam: wallpapers added: {copied:?}"),
+            Ok(_) => {}
+            Err(e) => eprintln!("spam: wallpapers: {e}"),
+        }
         tell_libc_the_zone(app.state.zone);
         app.romm = crate::romm::RommConf::load(root);
         app.spam = SpamMenu::load(root);
