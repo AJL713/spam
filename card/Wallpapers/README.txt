@@ -3,7 +3,8 @@
 Add .png files here. Pick one in Settings > Shelf > Wallpaper.
 
 Slot.png and Slot Blur.png are slot's own. Delete them if you don't
-want them; they won't come back.
+want them; they won't come back. The same goes for spam's Spam *.png
+wallpapers.
 
 Make it your screen size:
 

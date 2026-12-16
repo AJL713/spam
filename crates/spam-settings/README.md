@@ -9,6 +9,7 @@ to move, left and right to change a value, A to open or toggle, B to go back.
 | System | Sleep | Deep Sleep, Power Off After, Wake on Lid Open, CPU Scaling | `Config/power.conf` |
 | System | Boot Logo | Slot, twenty spam logos, or Custom when `Config/bootlogo.bmp` exists. A opens a full-screen preview | `Config/spam.conf` (`boot_logo=`) |
 | System | Boot Logo Mode | Fixed, Random, Random Favorites | `Config/spam.conf` (`boot_logo_mode=`, `boot_logo_favorites=`) |
+| Shelf | Wallpaper (slot's row) | spam adds seven wallpapers to its list: `wallpaper.rs` copies `System/wallpapers/*.png` into `Wallpapers` once each. A deleted one stays deleted; a later release can add more. Source: `assets-src/wallpapers.py` | `Config/spam.conf` (`wallpapers_given=`) |
 | Tools | RetroAchievements | Switch, Username, Password, Status | `Config/retroachievements.toml` |
 | Tools | RetroAchievements | View Achievements | reads `Saves/RetroAchievements` |
 | Tools | RetroAchievements | Sync Before Sleep | `Config/power.conf` (`sync_before_sleep`) |
@@ -105,3 +106,7 @@ code only forwards the new rows there.
 8. Sync Before Sleep: on the shelf with Wi-Fi connected and Status showing Syncing, close
    the lid. Open it a few minutes later: the percentage has moved on. `Logs/ags-shutdown-trace.log`
    has a line `stayed awake NNs for RetroAchievements`.
+9. Wallpapers: after the first start of the new build, `Logs/slot.log` has
+   `spam: wallpapers added:` and Settings > Shelf > Wallpaper lists the seven Spam ones.
+   Pick each and check the shelf text reads well. Delete one from `Wallpapers`, restart,
+   and it stays gone.

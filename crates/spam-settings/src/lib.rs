@@ -7,6 +7,7 @@ pub mod conf;
 pub mod logo;
 pub mod power;
 pub mod shelf;
+pub mod wallpaper;
 
 pub use bluetooth::{Bluetooth, BtEvent, BtView, Headset};
 pub use logo::{BootLogo, LogoMode};

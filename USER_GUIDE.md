@@ -1,7 +1,7 @@
 # spam user guide
 
 spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot) that adds Bluetooth
-headsets, RetroAchievements, deep sleep and a boot logo picker. Everything else works as
+headsets, RetroAchievements, deep sleep, a boot logo picker and extra wallpapers. Everything else works as
 in slot, so slot's guide at https://slot-cfw.fyi/guide/ covers games, saves, bezels and
 the rest. Please do not send spam problems to the slot project.
 
@@ -114,6 +114,16 @@ upload a `.bmp`. Or copy the file to `Config/bootlogo.bmp` on the card. Then set
 Logo to Custom. Use a 24-bit BMP the size of the screen (720 x 480 on the RG SP). A
 smaller image is centred on black, so its background shows as a box unless it is black.
 
+## Wallpapers
+
+spam adds seven wallpapers: Spam Blueprint, Spam Carbon, Spam Felt, Spam Night Grid,
+Spam Slate, Spam Sunset and Spam Topo. Pick one in Settings > Shelf > Wallpaper, next to
+slot's own. They are copied into the card's `Wallpapers` folder the first time a build
+that has them starts. Delete one you don't want and it won't come back.
+
+**Your own wallpaper:** copy a `.png` into `Wallpapers` (720 x 480 on the RG SP) and pick
+it the same way.
+
 ## Report a problem
 
 Open an issue at https://github.com/AJL713/spam/issues and say which build, which
@@ -129,7 +139,8 @@ your passwords.
 
 | File | Holds |
 | --- | --- |
-| `Config/spam.conf` | Bluetooth switch, boot logo choice, shelf progress |
+| `Config/spam.conf` | Bluetooth switch, boot logo choice, shelf progress, wallpapers already added |
+| `Wallpapers/Spam *.png` | spam's wallpapers, yours to keep or delete |
 | `Config/power.conf` | Sleep settings |
 | `Config/retroachievements.toml` | Your RetroAchievements account. Treat it as a password |
 | `Saves/RetroAchievements` | Downloaded achievements and unlocks |
