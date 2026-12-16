@@ -29,3 +29,6 @@
 .superpowers/
 /.task/
 /target-check
+# RetroAchievements login: never commit (see CLAUDE.md)
+/Config/retroachievements.toml
+/card/Config/retroachievements.toml

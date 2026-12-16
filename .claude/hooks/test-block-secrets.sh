@@ -60,6 +60,10 @@ expect 0 "git commit -m x" "IP in tests allowed"
 add docs/setup.md "ssh root@192.$((84 + 84)).1.50 # secret-scan: allow"
 expect 0 "git commit -m x" "allow marker works"
 
+mkdir -p Config
+printf "password = 'hunter%s'\\n" "$((2 * 11))abc" >Config/retroachievements.toml
+expect 2 "git add -A && git commit -m x" "new unstaged file scanned before add"
+
 printf 'psk="hunter2hunter2"\n' >wifi.txt
 git add wifi.txt
 git commit -q -m local --no-verify

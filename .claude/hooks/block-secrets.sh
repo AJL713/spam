@@ -19,11 +19,16 @@ tmp=$(mktemp -d) || exit 0
 trap 'rm -rf "$tmp"' EXIT
 
 # What would leave this machine: staged and unstaged edits (covers
-# `commit -a`), plus commits not yet on any remote (covers `push`).
-# This folder is skipped because the patterns below would match themselves.
+# `commit -a`), new files git has not seen yet (covers `git add -A && git
+# commit` in one command, since this runs before the add), plus commits not
+# yet on any remote (covers `push`). This folder is skipped because the
+# patterns below would match themselves. Note: `git -C <dir>` is not followed;
+# the project folder is always the one checked.
 {
 	git diff --cached -- . ':!.claude/hooks'
 	git diff -- . ':!.claude/hooks'
+	git ls-files --others --exclude-standard -- . ':!.claude/hooks' |
+		while IFS= read -r f; do git diff --no-index -- /dev/null "$f"; done
 	git log -p --format= HEAD --not --remotes -- . ':!.claude/hooks' 2>/dev/null
 } >"$tmp/diff"
 
