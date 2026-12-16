@@ -3,6 +3,13 @@
 Changes in spam. spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot);
 slot's own changelog, up to the version spam is based on, follows below.
 
+## [0.1.1](https://github.com/AJL713/spam/releases/tag/v0.1.1)
+
+- Fixed: the built-in speakers were silent. The audio check no longer blocks an output that has not started yet.
+- Seven spam wallpapers (Blueprint, Carbon, Felt, Night Grid, Slate, Sunset, Topo). Pick one in Settings > Shelf > Wallpaper.
+
+Both changes were tested on the Anbernic RG SP. The known issues from 0.1.0 still apply.
+
 ## [0.1.0](https://github.com/AJL713/spam/releases/tag/v0.1.0)
 
 The first test build. Based on slot 1.16.0, tested on the Anbernic RG SP with BaseOS 1.5.5.
