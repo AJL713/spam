@@ -32,6 +32,8 @@ const USB_CHECK_EVERY: Duration = Duration::from_secs(1);
 const MAX_RECOVERIES: u8 = 4;
 /// How long an output may take no sound at all before it is reopened.
 const STALL_MS: c_int = 2000;
+/// `SND_PCM_STATE_RUNNING` in alsa/pcm.h.
+const SND_PCM_STATE_RUNNING: c_int = 3;
 
 /// BlueALSA's mixer: one playback control per connected headset.
 const BT_MIXER: &str = "bluealsa";
@@ -45,6 +47,8 @@ type PcmSetParams =
     unsafe extern "C" fn(*mut c_void, c_int, c_int, c_uint, c_uint, c_int, c_uint) -> c_int;
 type PcmWritei = unsafe extern "C" fn(*mut c_void, *const c_void, u64) -> i64;
 type PcmWait = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+type PcmState = unsafe extern "C" fn(*mut c_void) -> c_int;
+type PcmGetParams = unsafe extern "C" fn(*mut c_void, *mut u64, *mut u64) -> c_int;
 type PcmRecover = unsafe extern "C" fn(*mut c_void, c_int, c_int) -> c_int;
 type PcmDrop = unsafe extern "C" fn(*mut c_void) -> c_int;
 type PcmClose = unsafe extern "C" fn(*mut c_void) -> c_int;
@@ -167,6 +171,8 @@ struct Alsa {
     set_params: PcmSetParams,
     writei: PcmWritei,
     wait: Option<PcmWait>,
+    state: Option<PcmState>,
+    get_params: Option<PcmGetParams>,
     recover: PcmRecover,
     drop: PcmDrop,
     close: PcmClose,
@@ -192,6 +198,8 @@ impl Alsa {
                 set_params: get!("snd_pcm_set_params"),
                 writei: get!("snd_pcm_writei"),
                 wait: lib.get(b"snd_pcm_wait\0").ok().map(|f| *f),
+                state: lib.get(b"snd_pcm_state\0").ok().map(|f| *f),
+                get_params: lib.get(b"snd_pcm_get_params\0").ok().map(|f| *f),
                 recover: get!("snd_pcm_recover"),
                 drop: get!("snd_pcm_drop"),
                 close: get!("snd_pcm_close"),
@@ -208,6 +216,26 @@ impl Alsa {
             false => unsafe { CStr::from_ptr(text) }
                 .to_string_lossy()
                 .into_owned(),
+        }
+    }
+
+    /// The buffer and period the device chose, for the log.
+    fn sizes(&self, pcm: *mut c_void) -> String {
+        let Some(get_params) = self.get_params else {
+            return String::new();
+        };
+        let (mut buffer, mut period) = (0u64, 0u64);
+        match unsafe { get_params(pcm, &mut buffer, &mut period) } {
+            0 => format!(", buffer {buffer} frames, period {period}"),
+            _ => String::new(),
+        }
+    }
+
+    /// Whether the output is playing. One that cannot say is taken to be playing.
+    fn running(&self, pcm: *mut c_void) -> bool {
+        match self.state {
+            Some(state) => (unsafe { state(pcm) }) == SND_PCM_STATE_RUNNING,
+            None => true,
         }
     }
 
@@ -248,7 +276,7 @@ impl Alsa {
                 last = AudioError::Config(format!("{name}: {}", self.message(err)));
                 continue;
             }
-            eprintln!("slot: audio {name} at {rate} Hz");
+            eprintln!("slot: audio {name} at {rate} Hz{}", self.sizes(pcm));
             return Ok(pcm);
         }
         Err(last)
@@ -538,7 +566,12 @@ impl Playback {
             // On the device the speaker has stopped taking sound after a deep sleep, and a
             // write then blocks for good: no sound, no move to a headset, a slow power-off.
             // So the output is asked first, and one that stays full is reopened.
-            if let Some(wait) = self.alsa.wait {
+            // Only a playing output is asked. One that has not started yet only starts
+            // once its buffer is full, and with a 1920-frame buffer, 480-frame periods and
+            // 512-frame writes it never reaches full while waiting for a whole period, so
+            // asking it first stalled the speaker every time it opened.
+            let playing = self.alsa.running(pcm);
+            if let (Some(wait), true) = (self.alsa.wait, playing) {
                 if unsafe { wait(pcm, STALL_MS) } == 0 {
                     eprintln!("slot: audio: the output stopped taking sound, reopening it");
                     self.stalled = true;
