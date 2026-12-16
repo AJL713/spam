@@ -35,6 +35,10 @@ jobs:
             sh "card/test-$t.sh"
           done
 
+      - name: Secret-blocking hook tests
+        if: ${{ !cancelled() }}
+        run: sh .claude/hooks/test-block-secrets.sh
+
       # The crates whose tests need no macOS code or built cores. The host
       # suite (task test) still has to be run on a Mac.
       - name: Rust tests that run on Linux
