@@ -26,6 +26,10 @@ Build to install: $ARGUMENTS (default: the latest `build` workflow run on `main`
 - With Remote Control live on the owner's PC, run the copy there instead of asking
   them to paste commands. Give single-line, non-interactive commands, no `...`.
 
+- With the handheld on a USB-C cable instead, `tools/rig/rig.py install <zip>` does the
+  backup, copy and check, and `boots 20` looks for startup failures (`tools/rig/README.md`).
+  It does not replace the checklist below.
+
 ## 3. Test checklist (owner does this on the handheld)
 Ask for a pass/fail on each line, and note the build name:
 - [ ] Boots, shows the boot logo, shelf loads

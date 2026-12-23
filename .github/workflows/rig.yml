@@ -1,0 +1,22 @@
+name: rig
+
+on:
+  push:
+    paths:
+      - tools/rig/**
+      - card/System/launch_frontend.sh
+      - crates/slot/src/input/evdev.rs
+      - .github/workflows/rig.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: simulated handheld
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install, restart and button tests on a fake handheld
+        run: python3 tools/rig/test_rig.py
