@@ -10,17 +10,17 @@ Build to install: $ARGUMENTS (default: the latest `build` workflow run on `main`
 - CI builds every push: Actions > **build** > the run > artifact `spam-<sha>`.
   Cloud sessions cannot download artifacts; the owner downloads it in their browser
   (or a Remote Control session on their PC does). It is a zip inside a zip: unzip twice
-  to get a folder `spam-<sha>` holding `System`, `Config` and a few others.
+  to get a folder `spam-<sha>` holding `System` and `README.txt`.
 - Only install builds from `main` unless the owner asked to test a PR branch.
 
 ## 2. Install on the card
 1. **Power the handheld fully off: hold POWER about 10 seconds.** Never remove or swap
    the card while it sleeps; that has corrupted the card (read-only banner).
 2. Card into the computer (Windows PC: usually `G:`; MacBook: `/Volumes/<card>`).
-3. Copy everything inside `spam-<sha>` onto the top level of the card, merging folders
-   and replacing files. Never delete `Games`, `Saves` or `Config`.
-   - Windows (PowerShell): `robocopy "<unzipped>\spam-<sha>" G:\ /E`
-   - macOS: `ditto "<unzipped>/spam-<sha>" "/Volumes/<card>"`
+3. Back up `Saves` and `States` to the computer, then copy only the `System` folder onto
+   the top level of the card. Never copy or delete `Games`, `Saves`, `States` or `Config`.
+   - Windows (PowerShell): `robocopy "<unzipped>\spam-<sha>\System" G:\System /E`
+   - macOS: `ditto "<unzipped>/spam-<sha>/System" "/Volumes/<card>/System"`
 4. Eject safely, card back in, power on. A new build only takes effect after a full
    power-off, not after sleep.
 - With Remote Control live on the owner's PC, run the copy there instead of asking

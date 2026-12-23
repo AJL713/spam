@@ -3,6 +3,12 @@
 Changes in spam. spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot);
 slot's own changelog, up to the version spam is based on, follows below.
 
+## [0.1.2](https://github.com/AJL713/spam/releases/tag/v0.1.2)
+
+- Fixed: following the install guide on a Mac could erase your games, saves and settings. The download held empty `Games`, `Saves` and `States` folders and a nearly empty `Config`, and Finder's Replace swaps a whole folder for the new one. The download now holds only `System` and the guide.
+- The guide now says to back up first, then copy only the `System` folder. Do the same with the 0.1.0 and 0.1.1 downloads, and with slot's own.
+- The notes for labels, bezels and wallpapers moved to `System/notes`, and the RetroAchievements example to `System/retroachievements.toml.example`.
+
 ## [0.1.1](https://github.com/AJL713/spam/releases/tag/v0.1.1)
 
 - Fixed: the built-in speakers were silent. The audio check no longer blocks an output that has not started yet.

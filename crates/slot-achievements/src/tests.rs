@@ -1042,6 +1042,16 @@ fn a_filled_in_example_is_reported_and_an_untouched_one_is_not() {
     .unwrap();
     assert_eq!(
         crate::misnamed_config(d.path()),
-        Some("retroachievements.toml.example")
+        Some("Config/retroachievements.toml.example")
+    );
+    std::fs::remove_file(&example).unwrap();
+    let shipped = d.path().join("System/retroachievements.toml.example");
+    std::fs::create_dir_all(shipped.parent().unwrap()).unwrap();
+    std::fs::write(&shipped, include_str!("../retroachievements.toml.example")).unwrap();
+    assert_eq!(crate::misnamed_config(d.path()), None);
+    std::fs::write(&shipped, "username = \"ash\"\npassword = \"x\"\n").unwrap();
+    assert_eq!(
+        crate::misnamed_config(d.path()),
+        Some("System/retroachievements.toml.example")
     );
 }

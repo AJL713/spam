@@ -1,7 +1,8 @@
 # Labels
 
-Add a .png to GBA, GBAV, GB or GBC, named after the ROM. Labels are the same on
-every device.
+Add a .png to Labels/GBA, Labels/GBAV, Labels/GB or Labels/GBC at the top of the
+card, named after the ROM. Do not add files to System: updates delete them.
+Labels are the same on every device.
 
   Games/GBA/Metroid Fusion.gba  ->  Labels/GBA/Metroid Fusion.png
 
@@ -16,7 +17,7 @@ Cart Studio makes these: https://studio.slot-cfw.fyi
 
 # Shells
 
-cart_shell.txt sets a cart's shell, one line per game:
+Labels/cart_shell.txt sets a cart's shell, one line per game:
 
   Metroid Fusion = auto 6a3fa0 solid
 

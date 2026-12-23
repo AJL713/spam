@@ -47,8 +47,8 @@ jobs:
           file "$out/System/gpsp_libretro.so" | grep -q aarch64
           file "$out/System/gambatte_libretro.so" | grep -q aarch64
           test -f "$out/System/launch_frontend.sh"
-          test -f "$out/Config/retroachievements.toml.example"
-          test -f "$out/README.txt"
+          test -f "$out/System/retroachievements.toml.example"
+          sh card/check-tree.sh "$out"
           test -f "$out/System/licenses/rcheevos-MIT.txt"
 
       - name: Package

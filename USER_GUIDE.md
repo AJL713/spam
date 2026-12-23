@@ -18,23 +18,28 @@ You need a card that already runs slot on BaseOS. spam replaces slot's files on 
 leaves your games, saves and settings alone.
 
 1. Download `spam-v…-h700.zip` from https://github.com/AJL713/spam/releases and unzip
-   it. You get a folder named like `spam-v0.1.0` that holds `System`, `Config` and a
-   few others. (A test build from GitHub Actions is a zip inside a zip: unzip twice.)
+   it. You get a folder named like `spam-v0.1.2`. (A test build from GitHub Actions is a
+   zip inside a zip: unzip twice.)
 2. Power the handheld off fully (see the warning above) and put its card in your
    computer. Use the card that holds your `Games` folder.
-3. Copy everything **inside** the `spam-…` folder onto the top level of the card, and
-   answer yes to merge folders and replace files. Do not delete anything first:
-   `Games`, `Saves` and `Config` hold your games, saves and settings.
-4. Eject the card safely, put it back and power on.
+3. Copy `Saves` and `States` from the card to your computer. spam is early software, so
+   keep this backup.
+4. Copy **only the `System` folder** from the `spam-…` folder onto the top level of the
+   card, next to `Games`. Choose Replace on a Mac, or "Replace the files" on Windows.
+   `System` holds only the program, so nothing of yours is in it. (Slot older than 1.4.0
+   kept settings there: update slot first.)
+5. Eject the card safely, put it back and power on.
 
-To go back to slot, copy a slot release onto the card the same way.
+> **Never copy a `Games`, `Saves`, `States` or `Config` folder from a download onto your
+> card.** On a Mac, Replace deletes the folder on the card and everything in it. The
+> 0.1.0 and 0.1.1 downloads, and slot's own, contain these folders with nothing of yours
+> in them. From 0.1.2 on, spam's download holds only `System` and this guide.
+
+To go back to slot, copy only the `System` folder of a slot release the same way.
 
 **Updates:** Check for Updates in Settings looks at spam's releases, never slot's. It
 needs Wi-Fi. Test builds marked "Pre-release" on GitHub are not offered there; install
 those by hand as above.
-
-**Back up first.** spam is early software. Copy `Saves` and `States` from the card to
-your computer before you install or update.
 
 ## Bluetooth headsets
 
@@ -60,7 +65,7 @@ https://retroachievements.org and Wi-Fi (Network, in the shelf menu).
 Sign in under Settings > Tools > RetroAchievements: turn the switch on, enter Username
 and Password, then restart. Status shows Signed In when it worked.
 
-To sign in from a computer instead, copy `Config/retroachievements.toml.example` to
+To sign in from a computer instead, copy `System/retroachievements.toml.example` to
 `Config/retroachievements.toml` and fill that copy in. **The file must end in `.toml`.
 spam does not read the `.example` file**, and filling that one in is the usual reason
 achievements stay off.

@@ -1,7 +1,8 @@
 # Bezels
 
-Add .png files to GBA, GB or GBC. Pick one in Settings > Screen > Game Boy
-Advance (or Game Boy, or Game Boy Color) > Bezel.
+Add .png files to Bezels/GBA, Bezels/GB or Bezels/GBC at the top of the card,
+not to System: updates delete anything you add there. Pick one in Settings >
+Screen > Game Boy Advance (or Game Boy, or Game Boy Color) > Bezel.
 
 Make it the size of the screen with a transparent hole where the game
 shows. Where the game shows depends on the Scale. Templates for each screen
