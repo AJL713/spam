@@ -3,6 +3,12 @@
 Changes in spam. spam is an unofficial fork of [slot](https://github.com/slot-cfw/slot);
 slot's own changelog, up to the version spam is based on, follows below.
 
+## Unreleased
+
+- Taking the card out while the handheld sleeps, changing it on a computer and putting it back could damage the card. spam now checks the card on wake and restarts, without writing to it, if it changed. Still power off fully before you remove the card.
+- Power Off After now sets a wake alarm on both of the handheld's clocks. With one, it could sleep for hours past the time you chose.
+- Waking the handheld after a long sleep could turn it off instead.
+
 ## [0.1.2](https://github.com/AJL713/spam/releases/tag/v0.1.2)
 
 - Fixed: following the install guide on a Mac could erase your games, saves and settings. The download held empty `Games`, `Saves` and `States` folders and a nearly empty `Config`, and Finder's Replace swaps a whole folder for the new one. The download now holds only `System` and the guide.
