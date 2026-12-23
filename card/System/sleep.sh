@@ -70,7 +70,6 @@ set_alarms() {
 		echo 0 > "$r/wakealarm" 2>/dev/null
 		echo "+$1" > "$r/wakealarm" 2>/dev/null && alarms="$alarms ${r##*/}"
 	done
-	[ -n "$alarms" ]
 }
 
 # The kernel empties an alarm once it has rung.
@@ -114,7 +113,6 @@ slumber() {
 			log "time to power off, $((-left))s late"
 			return 2
 		fi
-		set_alarms "$left" || log "no clock alarm, sleeping until POWER is pressed"
 		if [ -w "$PSY/os_sleep" ]; then
 			# 16 is the stock deep standby: POWER wakes, the lid does not.
 			if [ "$(conf lid_wake)" = on ]; then
@@ -124,8 +122,21 @@ slumber() {
 			fi
 		fi
 		# With no "woke" line after this one, the device restarted or was turned off asleep.
-		log "sleeping, power-off in ${left}s, alarms on:${alarms:- none}"
+		log "sleeping, power-off in ${left}s"
 		card_hold
+		# That can take seconds. Without these two looks, a lid opened in the meantime would
+		# be missed, and an alarm due in the meantime would ring before the sleep and be lost.
+		if ! lid_shut; then
+			slot_go
+			log "lid opened just before the sleep, staying awake"
+			return 0
+		fi
+		left=$(($1 - $(clock)))
+		if [ "$left" -le 0 ]; then
+			slot_go
+			continue
+		fi
+		set_alarms "$left"
 		t0="$(clock)"
 		echo mem > "$POWER_STATE" 2>/dev/null
 		rc=$?
@@ -138,7 +149,7 @@ slumber() {
 			continue
 		fi
 		tries=0
-		log "alarms that rang:$(rang)"
+		log "alarms set:${alarms:- none}, rang:$(rang)"
 		# Right after a wake the lid sensor can still read shut for a moment. Going by one
 		# reading put the device back to sleep a second after POWER woke it, with the game
 		# already on screen and playing. So the lid gets a few seconds to read open.

@@ -75,9 +75,10 @@ setup() {
 		echo \$((\$(cat "$TMP/rtc/since_epoch") + \$1)) > "$TMP/rtc/since_epoch"
 	END
 	printf '#!/bin/sh\necho sync >> "%s"\n' "$TMP/calls.log" > "$TMP/bin/sync"
-	printf '#!/bin/sh\necho "restart, slot $(cut -d" " -f3 /proc/$(cat "%s/slot.pid")/stat)" >> "%s"\n' \
+	printf '#!/bin/sh\n/bin/sleep 0.2\necho "restart, slot $(cut -d" " -f3 /proc/$(cat "%s/slot.pid")/stat)" >> "%s"\n' \
 		"$TMP" "$TMP/calls.log" > "$TMP/bin/restart"
 	printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/alsactl"
+	printf '#!/bin/sh\necho "rmmod $*, sysrq $(cat "%s/sysrq")" >> "%s"\n' "$TMP" "$TMP/calls.log" > "$TMP/bin/rmmod"
 	chmod 755 "$TMP/bin"/*
 	# A process whose command line ends in /slot, as the real one's does.
 	mkdir "$TMP/app"
@@ -111,7 +112,7 @@ run() {
 		AGS_POWER_STATE="$TMP/state" AGS_RTC="$TMP/rtc" AGS_RTCS="$TMP/rtcs" \
 		AGS_ALSACTL="$TMP/bin/alsactl" AGS_SYNC="$TMP/bin/sync" AGS_SLEEP="$TMP/bin/sleep" \
 		AGS_MOUNTS="$TMP/mounts" AGS_BLOCK="$TMP/block" AGS_SLOT_PID="$FAKE" \
-		AGS_SYSRQ="$TMP/sysrq" AGS_RESTART="$TMP/bin/restart" \
+		AGS_SYSRQ="$TMP/sysrq" AGS_RMMOD="$TMP/bin/rmmod" AGS_RESTART="$TMP/bin/restart" \
 		AGS_DIRECT=iflag=skip_bytes,count_bytes SLOT_ROOT="$TMP/sd" \
 		sh "$HERE/System/sleep.sh" || true
 	[ -e "$TMP/did" ] || fail "never went to sleep"
@@ -134,7 +135,8 @@ changed() {
 	[ "$(tail -1 "$TMP/calls.log")" = "restart, slot T" ] \
 		|| fail "did not restart with slot paused: $(tail -1 "$TMP/calls.log")"
 	[ "$(grep -c restart "$TMP/calls.log")" = 1 ] || fail "restarted more than once"
-	[ "$(cat "$TMP/sysrq" 2>/dev/null)" = b ] || fail "no second way to restart"
+	grep -qx 'rmmod 8821cs, sysrq b' "$TMP/calls.log" \
+		|| fail "did not restart at once first, then unload WiFi for the second try"
 	[ "$slot_now" = T ] || fail "let slot run again on a changed card"
 	tail -1 "$TMP/trace.log" | grep -q 'sleeping, power-off in' || fail "wrote to a changed card"
 }

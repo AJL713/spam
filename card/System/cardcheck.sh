@@ -15,6 +15,7 @@ BLOCK="${AGS_BLOCK:-/sys/block}"
 PROC="${AGS_PROC:-/proc}"
 SYSRQ="${AGS_SYSRQ:-/proc/sysrq-trigger}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
+RMMOD="${AGS_RMMOD:-rmmod}"
 # BaseOS's own `reboot` writes to the card first, even when forced. This one does not.
 RESTART="${AGS_RESTART:-/usr/bin/busybox reboot -f -n}"
 DIRECT="${AGS_DIRECT-iflag=direct,skip_bytes,count_bytes}"
@@ -144,8 +145,12 @@ card_release() {
 	if [ "$now_sum" != "$card_sum" ]; then
 		# slot stays paused: whatever it wrote now would damage the card.
 		slot_pid=
-		$RESTART
+		# This restarts at once, without the step where a loaded WiFi driver can hang.
 		echo b > "$SYSRQ"
+		$SLEEP 2
+		$RMMOD 8821cs 2>/dev/null &
+		$SLEEP 5
+		$RESTART
 		exit 1
 	fi
 	read -r ended _ < "$UPTIME"
