@@ -97,7 +97,6 @@ jobs:
           file "$out/System/gambatte_libretro.so" | grep -q aarch64
           test -x "$out/System/slot"
           test -f "$out/System/launch_frontend.sh"
-          test -f "$out/README.txt"
           test -f "$out/System/licenses/rcheevos-MIT.txt"
 
           # The source the GPL and MPL ask us to hand over with the cores.
@@ -123,12 +122,10 @@ jobs:
         run: |
           set -eu
           out="spam-v$VERSION"
-          # Outside System, a build may only hold the guide, the empty account template
-          # and the Bezels, Labels and Wallpapers notes. No accounts, Wi-Fi, logs or saves.
-          extra="$(cd "$out" && find . -type f ! -path './System/*' \
-            | grep -Ev '^\./(README\.txt|Config/retroachievements\.toml\.example|(Bezels|Labels|Wallpapers)/.*)$' || true)"
-          [ -z "$extra" ] || { echo "::error::Unexpected files in the build: $extra"; exit 1; }
-          ! grep -Eq '^(username|password|token) *= *"[^"]' "$out/Config/retroachievements.toml.example"
+          # Only System and the guide. Any other folder, even empty, could replace the
+          # player's own when the build is copied to a card.
+          sh card/check-tree.sh "$out"
+          ! grep -Eq '^(username|password|token) *= *"[^"]' "$out/System/retroachievements.toml.example"
           found="$(find "$out" -name '*.log' -o -name 'wifi.conf' -o -name 'retroachievements.toml' -o -name 'spam.conf')"
           [ -z "$found" ] || { echo "::error::Personal files in the build: $found"; exit 1; }
 

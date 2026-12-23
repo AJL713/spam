@@ -157,6 +157,7 @@ tasks:
       - sh card/test-coresave.sh
       - sh card/test-launch.sh
       - sh card/test-repair.sh
+      - sh card/test-check-tree.sh
 
   test:hooks:
     desc: Test the Claude Code secret-blocking hook
@@ -352,11 +353,11 @@ tasks:
       OUT: '{{.OUT | default "dist"}}'
     cmds:
       - rm -rf {{.OUT}}
-      - ./target/release/slot --init-root {{.OUT}}
+      - mkdir -p {{.OUT}}/System
       - cp target/release/slot {{.OUT}}/System/slot
       - cp {{.CORE}} {{.GPSP_HOST}} {{.GAMBATTE_HOST}} {{.OUT}}/System/
       - cp -R web/dist {{.OUT}}/System/web
-      - 'echo "dist ready at {{.OUT}}, copy its contents to SD2"'
+      - 'echo "dist ready at {{.OUT}}, copy its System folder to SD2"'
 
   core:device:
     desc: Build the aarch64 linux mgba core for the device bundle, in the box the device build uses
@@ -589,13 +590,16 @@ tasks:
       OUT: '{{.OUT | default "dist-device"}}'
     cmds:
       - rm -rf {{.OUT}}
+      # Proves the program starts. slot makes these folders on the card itself, so they
+      # must not ship: see card/check-tree.sh.
       - task: device:sh
         vars:
-          CMD: ./target-device/device/slot --init-root {{.OUT}}
+          CMD: ./target-device/device/slot --init-root target-device/init-check
+      - mkdir -p {{.OUT}}/System/notes
       - cp target-device/device/slot {{.OUT}}/System/slot
       - cp -R card/System/* {{.OUT}}/System/
       - cp -R web/dist {{.OUT}}/System/web
-      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/System/notes/$d.txt; done
       - file vendor/mgba_libretro.so | grep -q aarch64
       - file vendor/gpsp_libretro.so | grep -q aarch64
       - file vendor/gambatte_libretro.so | grep -q aarch64
@@ -604,7 +608,7 @@ tasks:
       - cp vendor/gambatte_libretro.so {{.OUT}}/System/
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
-      - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
+      - cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/System/
       - cp USER_GUIDE.md {{.OUT}}/README.txt
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
@@ -630,7 +634,8 @@ tasks:
         for p in cores/mgba/*.patch; do
           cp "$p" "{{.OUT}}/System/licenses/mgba-$(basename "$p")"
         done
-      - 'echo "device tree ready at {{.OUT}}, copy its contents to SD2"'
+      - sh card/check-tree.sh {{.OUT}}
+      - 'echo "device tree ready at {{.OUT}}, copy its System folder to SD2"'
 
   dist:device:ds:
     desc: Build the SD2 tree for the RG DS+, OUT defaults to ./dist-device-ds
@@ -639,13 +644,16 @@ tasks:
       OUT: '{{.OUT | default "dist-device-ds"}}'
     cmds:
       - rm -rf {{.OUT}}
+      # Proves the program starts. slot makes these folders on the card itself, so they
+      # must not ship: see card/check-tree.sh.
       - task: device:sh
         vars:
-          CMD: ./target-device/device-ds/slot --init-root {{.OUT}}
+          CMD: ./target-device/device-ds/slot --init-root target-device/init-check
+      - mkdir -p {{.OUT}}/System/notes
       - cp target-device/device-ds/slot {{.OUT}}/System/slot
       - cp -R card/System/* {{.OUT}}/System/
       - cp -R web/dist {{.OUT}}/System/web
-      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/$d/; done
+      - for d in Bezels Labels Wallpapers; do cp card/$d/README.txt {{.OUT}}/System/notes/$d.txt; done
       - file vendor/mgba_libretro.so | grep -q aarch64
       - file vendor/gpsp_libretro.so | grep -q aarch64
       - file vendor/gambatte_libretro.so | grep -q aarch64
@@ -656,7 +664,7 @@ tasks:
       - cp vendor/slot_ds.so {{.OUT}}/System/
       - cp vendor/fsck.exfat {{.OUT}}/System/
       - cp -r licenses {{.OUT}}/System/licenses
-      - mkdir -p {{.OUT}}/Config && cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/Config/
+      - cp crates/slot-achievements/retroachievements.toml.example {{.OUT}}/System/
       - cp USER_GUIDE.md {{.OUT}}/README.txt
       - cp vendor/exfatprogs-{{.EXFATPROGS_VERSION}}.tar.gz {{.OUT}}/System/licenses/
       - |
@@ -688,7 +696,8 @@ tasks:
         cp vendor/dsperate-src.tar.gz "{{.OUT}}/System/licenses/dsperate-${sha}.tar.gz"
         cp vendor/slot_ds.so.meta "{{.OUT}}/System/licenses/dsperate-${sha}.meta"
         tar -cf - -C cores/dsperate shim patches | gzip -n > "{{.OUT}}/System/licenses/dsperate-shim.tar.gz"
-      - 'echo "RG DS+ tree ready at {{.OUT}}, copy its contents to the card"'
+      - sh card/check-tree.sh {{.OUT}}
+      - 'echo "RG DS+ tree ready at {{.OUT}}, copy its System folder to the card"'
 
   deploy:device:
     desc: Build and push onto a device over adb, then restart it. SD defaults to /mnt/sdcard

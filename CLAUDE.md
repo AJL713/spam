@@ -27,6 +27,7 @@ spam is a fork of slot (a Rust frontend for the Anbernic RG SP handheld, running
 ## Gotchas
 - `/docs/` is gitignored: write docs in crate READMEs or `USER_GUIDE.md`, not `docs/`.
 - Adding or changing a `QuickRow` needs `QuickRow::ALL` (and its array length), the per-row arrays, and the tests in `crates/slot-ui/tests/quick_menu.rs` updated together, or the build/tests fail.
+- A build holds only `System` and `README.txt` (`card/check-tree.sh` enforces it). Any other folder, even empty, wipes the player's own when Finder replaces it. slot creates its folders at startup.
 - The SD card is mounted `noexec`: scripts must be run as `sh script.sh`, not executed directly.
 - Bluetooth radio has one owner: slot's `rtk_hciattach`. Never run BaseOS `setBluetooth.sh` alongside it.
 - User-facing change means update `USER_GUIDE.md` (shipped on the card as README.txt).

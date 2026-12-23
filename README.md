@@ -16,8 +16,8 @@ back up your saves first.
 ## Get it
 
 1. Download `spam-v…-h700.zip` from [Releases](https://github.com/AJL713/spam/releases).
-2. Follow the [user guide](USER_GUIDE.md) to copy it onto a card that already runs
-   slot. Every build also carries the guide as `README.txt`.
+2. Follow the [user guide](USER_GUIDE.md) to copy its `System` folder, and only that, onto a
+   card that already runs slot. Every build also carries the guide as `README.txt`.
 
 Found a problem or have an idea? [Open an issue](https://github.com/AJL713/spam/issues/new/choose).
 Changes per version are in the [changelog](CHANGELOG.md).

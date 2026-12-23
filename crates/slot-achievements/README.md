@@ -17,7 +17,7 @@ The notification slides and fades in, gives the badge a small pop, then fades aw
 The total duration includes both transitions. A small trophy is used only when a badge is
 missing or invalid; showing an unlock never waits for a download.
 
-Copy the bundled `Config/retroachievements.toml.example` to `Config/retroachievements.toml`
+Copy the bundled `System/retroachievements.toml.example` to `Config/retroachievements.toml`
 on the card and fill in your account:
 
 ```toml
