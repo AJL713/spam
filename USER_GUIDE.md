@@ -26,7 +26,8 @@ leaves your games, saves and settings alone.
    keep this backup.
 4. Copy **only the `System` folder** from the `spam-…` folder onto the top level of the
    card, next to `Games`. Choose Replace on a Mac, or "Replace the files" on Windows.
-   `System` holds only the program, so nothing of yours is in it.
+   `System` holds only the program, so nothing of yours is in it. (Slot older than 1.4.0
+   kept settings there: update slot first.)
 5. Eject the card safely, put it back and power on.
 
 > **Never copy a `Games`, `Saves`, `States` or `Config` folder from a download onto your
