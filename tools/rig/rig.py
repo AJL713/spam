@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
 # slot reads the buttons from these codes (crates/slot/src/input/evdev.rs, code_to_btn).
@@ -169,6 +170,8 @@ class Rig:
     def reboot(self, timeout=180):
         """Restarts and waits for spam's first picture. Returns the seconds it took to draw."""
         before = self.boot_id()
+        if not before:
+            raise RigError("the handheld stopped answering before the restart")
         # The Wi-Fi driver is unloaded first, as task deploy:device does, but may hang.
         self.shell("(rmmod 8821cs >/dev/null 2>&1 &); sleep 2; sync; reboot",
                    timeout=20, check=False)
@@ -182,7 +185,12 @@ class Rig:
         return int(said) if said and said.strip().isdigit() else 0
 
     def crashes(self):
-        return set((self.shell(f"ls {self.sd}/Logs/crash", check=False) or "").split("\n")) - {""}
+        """slot's own crashes are files; coresave.sh adds a line to cores.log for the others."""
+        folder = f"{self.sd}/Logs/crash"
+        said = self.shell(f"ls {folder}; cat {folder}/cores.log", check=False)
+        if said is None:
+            said = self.shell(f"ls {folder}", check=False) or ""
+        return Counter(x for x in said.split("\n") if x)
 
     def boots(self, count, settle=25, bad=BT_BAD):
         """Restarts `count` times. Bluetooth is judged from spam's own log, never by asking
@@ -198,7 +206,9 @@ class Rig:
             except RigError as e:
                 result["error"] = str(e)
                 print(f"boot {number}/{count}: {e}", flush=True)
-                break  # Nothing more can be learnt until someone looks at it.
+                if self.boot_id():
+                    continue
+                break  # Without USB nothing more can be learnt until someone looks at it.
             time.sleep(settle)
             if self.lines(log) < had:
                 had = 0  # The log was started afresh.
@@ -206,12 +216,18 @@ class Rig:
             result["bluetooth_log"] = new.split("\n") if new else []
             result["bluetooth_bad"] = [x for x in result["bluetooth_log"]
                                        if re.search(bad, x, re.IGNORECASE)]
+            # No lines: no headset is paired, or spam got stuck before it could write any.
+            result["bluetooth"] = ("failed" if result["bluetooth_bad"] else
+                                   "ran" if new else "not judged")
             result["radio"] = self.shell("hciconfig hci0 | sed -n 3p", check=False)
-            result["crashes"] = sorted(self.crashes() - crashes)
+            result["crashes"] = sorted((self.crashes() - crashes).elements())
             result["ok"] = not result["bluetooth_bad"] and not result["crashes"]
             print(f"boot {number}/{count}: {'ok' if result['ok'] else 'FAILED'}, "
-                  f"first picture at {result['first_frame_s']} s", flush=True)
+                  f"first picture at {result['first_frame_s']} s, "
+                  f"Bluetooth {result['bluetooth']}", flush=True)
         return {"asked": count, "ran": len(results), "failed": sum(not r["ok"] for r in results),
+                "bluetooth_not_judged": sum(r.get("bluetooth") in (None, "not judged")
+                                            for r in results),
                 "boots": results}
 
     def install(self, build, backup=True):
@@ -239,7 +255,14 @@ class Rig:
                 raise RigError("the copy on the card does not match the build, nothing installed")
             listed = Path(tmp) / "manifest"
             listed.write_bytes(("\n".join(files) + "\n").encode())
-            self.host("push", str(listed), f"{new}/.manifest")
+            # launch_frontend.sh trusts any .manifest and deletes what it does not name, so the
+            # list gets that name only once all of it is safely on the card.
+            self.host("push", str(listed), f"{new}/.manifest.tmp")
+            said = self.shell(f"sync; sha256sum {new}/.manifest.tmp", timeout=120)
+            if said.split(" ")[0] != sha256(listed):
+                self.shell(f"rm -rf {new}")
+                raise RigError("the list of files did not copy whole, nothing installed")
+            self.shell(f"mv {new}/.manifest.tmp {new}/.manifest && sync", timeout=120)
             first = self.reboot(timeout=300)
         now = (self.shell(f"sha256sum {self.sd}/System/slot") or "").split(" ")[0]
         if now != sums["slot"]:
@@ -251,8 +274,11 @@ class Rig:
     def backup(self):
         dest = self.out / "backup"
         dest.mkdir()
-        for folder in ("Saves", "States", "Config"):
-            if self.shell(f"[ -d {self.sd}/{folder} ] && echo yes", check=False) == "yes":
+        for folder in ("Saves", "States"):
+            there = self.shell(f"if [ -d {self.sd}/{folder} ]; then echo yes; else echo no; fi")
+            if there not in ("yes", "no"):
+                raise RigError(f"could not tell whether the card has {folder}, nothing installed")
+            if there == "yes":
                 self.host("pull", f"{self.sd}/{folder}", str(dest / folder), timeout=1800)
 
     def nap(self, seconds, clock, rescue=60):

@@ -24,7 +24,7 @@ runs adb over USB, so nothing is added to spam and Wi-Fi is not used.
 | `shot NAME` | Saves the screen as a PNG | Nothing |
 | `press A B MENU` | Presses buttons in software | Whatever the buttons do |
 | `walk [FILE]` | Presses and takes pictures by a list of steps | Whatever the buttons do |
-| `boots 50` | Restarts 50 times, counts black screens, crashes and Bluetooth failures | Restarts |
+| `boots 50` | Restarts 50 times, counts starts where spam drew nothing, crashes and Bluetooth failures | Restarts |
 | `install BUILD.zip` | Copies saves off, puts the build on, restarts, checks it took | `System` only |
 | `nap rtc1` | Sleeps, and tells whether that clock's alarm wakes it | Sleeps |
 
@@ -37,11 +37,14 @@ A walk file has one step a line: `press DOWN A`, `wait 2`, `shot settings`.
 
 - `boots` judges Bluetooth from the new lines of `Logs/btaudio.log`. It never asks
   `bluetoothctl`, because asking too early is one of the faults being looked for. It needs a
-  paired headset, otherwise spam leaves Bluetooth off and there is nothing to judge.
+  paired headset, otherwise the result says Bluetooth was "not judged". It cannot see a dark
+  panel: it knows only that spam drew its first picture.
 - `install` uses the same path as Check for Updates. The files are checked on the card before
   anything is swapped, so a pulled cable leaves the old build working.
+- Leave any game before `boots`, `install` and `nap`: they do not ask spam to save first.
 - `nap` sets the clock under test, and every other clock a minute later as a rescue. Have
-  someone near for the first run: if no clock wakes it, it needs a POWER press.
+  someone near for the first run: if no clock wakes it, it needs a POWER press. If USB does
+  not come back after the sleep, the answer is still in `Logs/rig-nap.txt` on the card.
 - USB power may change how the handheld sleeps, so a sleep test on the cable does not replace
   one on battery.
 - spam's repository is public. Do not make a computer with a handheld on it a GitHub runner:

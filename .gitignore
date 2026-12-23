@@ -34,5 +34,5 @@
 /card/Config/retroachievements.toml
 
 # Results of tools/rig: may hold saves and logs
-/rig-out/
+rig-out/
 __pycache__/

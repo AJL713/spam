@@ -29,6 +29,9 @@ if args[0] == "push" and os.path.exists(root + "/bad-cable"):
         shutil.copytree(src, dst)
         open(dst + "/slot", "w").write("half")
         sys.exit(0)
+if args[0] == "push" and os.path.exists(root + "/bad-list") and ".manifest" in dst:
+    open(dst, "w").close()
+    sys.exit(0)
 if os.path.isdir(src):
     shutil.copytree(src, dst)
 else:
@@ -61,6 +64,16 @@ def make_build(folder, name):
     write(folder / "System/bezels/640x480.png", name)
     for script in ("led", "lid", "btaudio"):
         write(folder / f"System/{script}.sh", "exit 0\n")
+
+
+CORE_PATTERN = Path("/proc/sys/kernel/core_pattern")
+
+
+def setUpModule():
+    """As root the launch script would change this computer's crash setting. Put it back."""
+    if os.access(CORE_PATTERN, os.W_OK):
+        was = CORE_PATTERN.read_text()
+        unittest.addModuleCleanup(CORE_PATTERN.write_text, was)
 
 
 class RigTest(unittest.TestCase):
@@ -122,6 +135,20 @@ class RigTest(unittest.TestCase):
         self.assertEqual(self.read("System/slot"), "old")
         self.assertFalse((self.card / "System.new").exists())
 
+    def test_a_list_cut_short_never_empties_system(self):
+        write(self.root / "bad-list", "")
+        with self.assertRaisesRegex(RigError, "list of files"):
+            self.rig.install(self.build)
+        self.rig.reboot(timeout=5)
+        self.assertEqual(self.read("System/slot"), "old")
+
+    def test_no_backup_no_install(self):
+        real = self.rig.shell
+        self.rig.shell = lambda c, **kw: "" if "[ -d" in c else real(c, **kw)
+        with self.assertRaisesRegex(RigError, "could not tell"):
+            self.rig.install(self.build)
+        self.assertFalse((self.card / "System.new").exists())
+
     def test_a_restart_half_way_through_a_copy_keeps_the_old_build(self):
         write(self.card / "System.new/slot", "half")
         self.rig.reboot(timeout=5)
@@ -156,11 +183,31 @@ class RigTest(unittest.TestCase):
         got = self.rig.boots(3, settle=0)
         self.assertEqual([r["ok"] for r in got["boots"]], [True, False, True])
         self.assertEqual(got["failed"], 1)
+        self.assertEqual([r["bluetooth"] for r in got["boots"]],
+                         ["not judged", "failed", "not judged"])
+        self.assertEqual(got["bluetooth_not_judged"], 2)
 
     def test_boots_see_a_crash(self):
         write(self.root / "on-boot", f"mkdir -p {self.card}/Logs/crash\n"
               f": > {self.card}/Logs/crash/core-$N\n")
         self.assertEqual(self.rig.boots(1, settle=0)["boots"][0]["crashes"], ["core-1"])
+
+    def test_boots_see_another_program_crash(self):
+        write(self.card / "Logs/crash/cores.log", "bluetoothd\n")
+        write(self.root / "on-boot", f"echo bluetoothd >> {self.card}/Logs/crash/cores.log\n")
+        got = self.rig.boots(1, settle=0)["boots"][0]
+        self.assertEqual((got["crashes"], got["ok"]), (["bluetoothd"], False))
+
+    def test_boots_go_on_after_a_black_screen(self):
+        write(self.root / "black", "")
+        real, self.rig.reboot = self.rig.reboot, lambda: real(timeout=0.2)
+        got = self.rig.boots(3, settle=0)
+        self.assertEqual((got["ran"], got["failed"]), (3, 3))
+
+    def test_a_restart_needs_an_answer_first(self):
+        write(self.root / "dead", "")
+        with self.assertRaisesRegex(RigError, "before the restart"):
+            self.rig.reboot(timeout=0.2)
 
     def test_boots_stop_when_the_handheld_does_not_come_back(self):
         write(self.root / "on-boot", f": > {self.root}/dead\n")
