@@ -125,7 +125,10 @@ jobs:
           # Only System and the guide. Any other folder, even empty, could replace the
           # player's own when the build is copied to a card.
           sh card/check-tree.sh "$out"
-          ! grep -Eq '^(username|password|token) *= *"[^"]' "$out/System/retroachievements.toml.example"
+          # Not "! grep": set -e ignores a failure that starts with "!".
+          if grep -Eq '^(username|password|token) *= *"[^"]' "$out/System/retroachievements.toml.example"; then
+            echo "::error::The RetroAchievements example holds an account"; exit 1
+          fi
           found="$(find "$out" -name '*.log' -o -name 'wifi.conf' -o -name 'retroachievements.toml' -o -name 'spam.conf')"
           [ -z "$found" ] || { echo "::error::Personal files in the build: $found"; exit 1; }
 

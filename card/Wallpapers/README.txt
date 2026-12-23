@@ -1,6 +1,7 @@
 # Wallpaper
 
-Add .png files here. Pick one in Settings > Shelf > Wallpaper.
+Add .png files to the Wallpapers folder at the top of the card, not to System:
+updates delete anything you add there. Pick one in Settings > Shelf > Wallpaper.
 
 Slot.png and Slot Blur.png are slot's own. Delete them if you don't
 want them; they won't come back. The same goes for spam's Spam *.png
