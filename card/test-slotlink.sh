@@ -218,6 +218,16 @@ run absent bt up && rc=0 || rc=$?
 grep -q 'unblock bluetooth' "$TMP/rfkill.log" || fail "bt up did not unblock bluetooth"
 grep -q 'hci0 up' "$TMP/hciconfig.log" || fail "bt up did not raise hci0"
 grep -q 'ttyS1 rtk_h5' "$TMP/hciattach.log" || fail "bt up did not attach the controller"
+grep -q '^attached, hci0 after 0 checks, hciconfig up exited 0' "$TMP/run/slotbt.radio" || fail "bt up did not say how it went"
+
+# What rtk_hciattach prints is kept, and a controller that never shows up is named.
+reset yes
+rmdir "$TMP/bt/hci0"
+make_fake rtk_hciattach "$TMP/hciattach.log" 'echo "OP_H5_SYNC Transmission timeout" >&2'
+run absent bt up && rc=0 || rc=$?
+[ "$rc" = 1 ] || fail "bt up without a controller exited $rc, want 1"
+grep -q 'OP_H5_SYNC' "$TMP/run/slotbt.attach" || fail "bt up lost what rtk_hciattach printed"
+grep -q 'no hci0 after 20 checks, rtk_hciattach gone' "$TMP/run/slotbt.radio" || fail "bt up did not say the controller is missing"
 
 reset yes
 run absent bt down && rc=0 || rc=$?

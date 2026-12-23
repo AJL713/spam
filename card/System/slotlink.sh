@@ -318,12 +318,26 @@ bt_unlock() {
 	/bin/rm -rf "$BT_LOCK"
 }
 
+BT_ATTACH_LOG="$RUN/slotbt.attach"
+
+# bt_said WORDS: how the last bt_up ended, for btaudio.sh to put in its log.
+bt_said() {
+	( echo "$* at $(cut -d' ' -f1 "$UPTIME" 2>/dev/null)" > "$RUN/slotbt.radio" ) 2>/dev/null
+	return 0
+}
+
 bt_up() {
-	bt_lock || return 1
+	bt_lock || { bt_said "another attach held the lock"; return 1; }
 	$RFKILL unblock bluetooth 2>/dev/null || true
 	if ! { [ -f "$BT_PID" ] && kill -0 "$(cat "$BT_PID")" 2>/dev/null; }; then
-		$RTK_HCIATTACH -n -s 115200 ttyS1 rtk_h5 >/dev/null 2>&1 &
+		# What it prints is kept in RAM for the log. Losing it must not cost the radio.
+		out="$BT_ATTACH_LOG"
+		( : > "$out" ) 2>/dev/null || out=/dev/null
+		$RTK_HCIATTACH -n -s 115200 ttyS1 rtk_h5 >> "$out" 2>&1 &
 		echo "$!" > "$BT_PID"
+		how="attached"
+	else
+		how="already attached"
 	fi
 	n=0
 	while [ ! -e "$BT_SYS/hci0" ] && [ "$n" -lt 20 ]; do
@@ -331,11 +345,14 @@ bt_up() {
 		n=$((n + 1))
 	done
 	if [ ! -e "$BT_SYS/hci0" ]; then
+		kill -0 "$(cat "$BT_PID")" 2>/dev/null && alive=running || alive=gone
+		bt_said "$how, no hci0 after $n checks, rtk_hciattach $alive"
 		bt_unlock
 		return 1
 	fi
 	$HCICONFIG hci0 up >/dev/null 2>&1
 	rc=$?
+	bt_said "$how, hci0 after $n checks, hciconfig up exited $rc"
 	bt_unlock
 	return "$rc"
 }
