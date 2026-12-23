@@ -12,7 +12,7 @@ body:
     attributes:
       label: spam build
       description: The version or the name of the zip you installed.
-      placeholder: v0.1.0, or spam-0641493
+      placeholder: v0.1.2, or spam-0641493
     validations:
       required: true
   - type: dropdown
