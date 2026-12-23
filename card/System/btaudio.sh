@@ -53,11 +53,23 @@ ASLEEP="$RUN/slotbt.asleep"
 
 # What happened and why, for when a headset will not pair or connect: Logs/btaudio.log.
 LOG="${AGS_BT_LOG:-$SD/Logs/btaudio.log}"
+# While the device sleeps nothing is written to the card, which may be out or being checked:
+# the lines wait in RAM until the first one after waking.
+HELD="$RUN/slotbt.held"
 log() {
+	line="$(cut -d' ' -f1 /proc/uptime 2>/dev/null) $*"
+	if [ -e "$ASLEEP" ]; then
+		echo "$line" >> "$HELD" 2>/dev/null
+		return 0
+	fi
 	if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 65536 ]; then
 		mv -f "$LOG" "$LOG.1" 2>/dev/null
 	fi
-	echo "$(cut -d' ' -f1 /proc/uptime 2>/dev/null) $*" >> "$LOG" 2>/dev/null
+	if [ -f "$HELD" ]; then
+		cat "$HELD" >> "$LOG" 2>/dev/null
+		rm -f "$HELD"
+	fi
+	echo "$line" >> "$LOG" 2>/dev/null
 	return 0
 }
 
@@ -76,6 +88,12 @@ btctl() {
 
 up_s() {
 	cut -d' ' -f1 /proc/uptime 2>/dev/null
+}
+
+# Whole seconds since power-on. The clock is set during startup, so it cannot time a wait.
+seconds() {
+	s="$(cut -d. -f1 /proc/uptime 2>/dev/null)"
+	echo "${s:-$(date +%s)}"
 }
 
 running() {
@@ -164,17 +182,16 @@ services_up() {
 	fi
 	# Just after boot bluetoothd may not have the adapter yet. bluetoothctl asked too early
 	# fails (it has aborted on the device) and the first tries to reach the headset are lost.
-	waited=0
+	asked="$(seconds)"
 	while :; do
 		said="$(btctl "$ASK_S" show 2>&1)"
 		answer=$?
 		case "$said" in *"Controller "*) READY=yes; break ;; esac
-		# 124 or 143: no answer in time. That counts against the wait like any other second.
-		case "$answer" in 124 | 143) waited=$((waited + ASK_S)) ;; esac
+		waited=$(($(seconds) - asked))
 		[ "$waited" -lt "${AGS_BT_READY_S:-8}" ] || break
 		sleep 1
-		waited=$((waited + 1))
 	done
+	waited=$(($(seconds) - asked))
 	if [ "$READY" = no ]; then
 		# 134 means bluetoothctl aborted.
 		start_failed adapter "no adapter after ${waited}s, bluetoothctl show exited $answer: $(echo "$said" | head -n 3 | tr '\n' ';')"
@@ -277,13 +294,14 @@ once() {
 		fi
 	done
 	unroute
+	# Without an adapter no call can go out, and one that cannot must not use up a quick try.
+	[ "$READY" = yes ] || return 0
 	# Calling a headset that does not answer keeps the radio busy for seconds: a headset
 	# that calls in, or a connect by hand, then finds it engaged. So three tries in a row,
 	# then one a minute.
 	tries="$(cat "$TRIES" 2>/dev/null)"
 	tries="${tries:-0}"
-	# Without an adapter no call goes out, so it does not use up one of the quick tries.
-	[ "$READY" = no ] || echo "$((tries + 1))" > "$TRIES"
+	echo "$((tries + 1))" > "$TRIES"
 	[ "$tries" -lt 3 ] || [ "$((tries % 6))" -eq 0 ] || return 0
 	for mac in $macs; do
 		[ "$mac" = "$parked" ] && continue

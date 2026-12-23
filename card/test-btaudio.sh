@@ -82,7 +82,7 @@ bt() {
 	AGS_RUN="$TMP/run" AGS_BT_STORE="$TMP/store" AGS_SLOTLINK="$TMP/bin/slotlink" \
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
-		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 AGS_BT_READY_S=0 \
+		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 AGS_BT_READY_S="${READY_S:-0}" \
 		AGS_SPAM_CONF="$TMP/spam.conf" AGS_BT_LOG="$TMP/btaudio.log" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
 		AGS_DMESG="$TMP/bin/dmesg" AGS_NET_SYS="$TMP/net" AGS_BT_SYS="$TMP/bt" AGS_BT_ASK_S=1 AGS_RELEASE="$TMP/release" \
 		sh "$SCRIPT" "$@"
@@ -249,7 +249,9 @@ bt stop || fail "stop exited $?"
 reset yes yes yes
 bt once
 : > "$TMP/slotlink.log"
+lines="$(wc -l < "$TMP/btaudio.log")"
 bt sleep || fail "sleep exited $?"
+[ "$(wc -l < "$TMP/btaudio.log")" = "$lines" ] || fail "the card was written to while going to sleep"
 [ ! -e "$TMP/run/slotbt.audio" ] || fail "sleep left the route"
 [ ! -e "$TMP/run/slotbt.hold" ] || fail "sleep left the radio held"
 grep -q "disconnect $MAC" "$TMP/bluetoothctl.log" || fail "sleep did not disconnect the headset"
@@ -259,6 +261,7 @@ grep -qx 'bt down' "$TMP/slotlink.log" || fail "sleep did not hand the radio bac
 bt once || fail "once while asleep exited $?"
 [ ! -s "$TMP/slotlink.log" ] || fail "the loop woke the radio while asleep"
 bt wake || fail "wake exited $?"
+grep -q "stopped playing to $MAC" "$TMP/btaudio.log" || fail "what was logged while asleep was lost"
 grep -qx 'bt up' "$TMP/slotlink.log" || fail "wake did not bring the radio back"
 [ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "wake did not route the headset again"
 
@@ -313,6 +316,8 @@ make_fake bluetoothctl 'case "$1" in show) echo "No default controller available
 for n in 1 2 3 4; do bt once || fail "pass $n without an adapter exited $?"; done
 grep -q 'start failed at adapter.*No default controller' "$TMP/btaudio.log" || fail "a missing adapter was not logged"
 [ ! -e "$TMP/run/slotbt.tries" ] || fail "tries were used up while there was no adapter"
+grep -q "connect $MAC" "$TMP/bluetoothctl.log" && fail "a headset was called without an adapter"
+grep -q "reconnect" "$TMP/btaudio.log" && fail "a call that never went out was logged"
 
 # bluetoothctl waits for ever for a bluetoothd that is not there. The loop must not.
 reset yes no no
@@ -321,6 +326,13 @@ before="$(date +%s)"
 bt once || fail "once with a silent bluetoothd exited $?"
 [ "$(($(date +%s) - before))" -lt 30 ] || fail "a silent bluetoothd hung the loop"
 grep -q -e 'show exited 124' -e 'show exited 143' "$TMP/btaudio.log" || fail "a silent bluetoothd was not logged"
+
+# The same when it exits cleanly on being stopped, which hides the timeout from its exit code.
+reset yes no no
+make_fake bluetoothctl 'trap "exit 0" TERM' 'sleep 60 >/dev/null 2>&1 & wait'
+before="$(date +%s)"
+READY_S=2 bt once || fail "once with a bluetoothd that never answers exited $?"
+[ "$(($(date +%s) - before))" -lt 30 ] || fail "a bluetoothd that never answers held the loop"
 
 # With no daemon running the adapter is not asked for: bluetoothctl aborts without D-Bus.
 reset no no no
