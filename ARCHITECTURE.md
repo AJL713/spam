@@ -44,7 +44,9 @@ spam does not build or ship a kernel or an operating system.
 - Bluetooth audio: `card/System/btaudio.sh` keeps a paired headset connected through
   BaseOS's BlueZ and BlueALSA, and `crates/slot/src/audio/bt.rs` moves the sound to it.
   `card/System/slotlink.sh` stays the only owner of the radio. The menus are described
-  in `crates/spam-settings/README.md`.
+  in `crates/spam-settings/README.md`. `card/System/btwatch.sh` only observes: it keeps the
+  last minute of link state in RAM while a headset plays, and saves it to
+  `Logs/btwatch.log` when the sound is lost. How to read it is at the top of the script.
 
 - Sleep and battery: slot runs `card/System/sleep.sh` when the lid closes. It parks
   Bluetooth through `btaudio.sh`, suspends to RAM and powers off by clock alarm.

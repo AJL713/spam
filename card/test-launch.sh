@@ -229,4 +229,13 @@ launch
 launch
 grep -qx "wifi stop" "$TMP/link.log" 2>/dev/null || fail "WiFi left up by a crashed run was not torn down"
 
+setup
+printf 'echo "$*" >> "%s"\n' "$TMP/watch.log" > "$TMP/card/System/btwatch.sh"
+launch
+sleep 1
+grep -qx loop "$TMP/watch.log" 2>/dev/null || fail "the Bluetooth recorder was not started"
+
+# launch_frontend.sh starts btwatch.sh, so its tests run from here.
+sh "$HERE/test-btwatch.sh" || fail "test-btwatch.sh failed"
+
 echo "launch: all passed"
