@@ -235,7 +235,4 @@ launch
 sleep 1
 grep -qx loop "$TMP/watch.log" 2>/dev/null || fail "the Bluetooth recorder was not started"
 
-# launch_frontend.sh starts btwatch.sh, so its tests run from here.
-sh "$HERE/test-btwatch.sh" || fail "test-btwatch.sh failed"
-
 echo "launch: all passed"

@@ -57,6 +57,8 @@ Settings > System > Bluetooth Audio.
   or does not respond, add `bluetooth_volume=software` to `Config/spam.conf`.
 - **Trouble:** `Logs/btaudio.log` on the card records every startup, search, pairing
   and connect. It includes headset names, so read it before you share it.
+- **Sound goes silent:** disconnect the headset in the menu before you restart the
+  handheld. That saves the last minute of the connection to `Logs/btwatch.log`.
 
 Only audio devices are listed. Controllers and keyboards are not supported.
 
@@ -156,3 +158,4 @@ your passwords.
 | `Config/retroachievements.toml` | Your RetroAchievements account. Treat it as a password |
 | `Saves/RetroAchievements` | Downloaded achievements and unlocks |
 | `Logs/btaudio.log` | Bluetooth log |
+| `Logs/btwatch.log` | The last minute before a headset stopped playing |

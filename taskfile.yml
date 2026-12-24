@@ -151,6 +151,7 @@ tasks:
     cmds:
       - sh card/test-slotlink.sh
       - sh card/test-btaudio.sh
+      - sh card/test-btwatch.sh
       - sh card/test-led.sh
       - sh card/test-lid.sh
       - sh card/test-sleep.sh
