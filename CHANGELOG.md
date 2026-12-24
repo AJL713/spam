@@ -8,6 +8,7 @@ slot's own changelog, up to the version spam is based on, follows below.
 - Taking the card out while the handheld sleeps, changing it on a computer and putting it back could damage the card. spam now checks the card on wake and restarts, without writing to it, if it changed. Still power off fully before you remove the card.
 - Power Off After now sets a wake alarm on both of the handheld's clocks. With one, it could sleep for hours past the time you chose.
 - Waking the handheld after a long sleep could turn it off instead.
+- New log, `Logs/btwatch.log`: when a Bluetooth headset stops playing or goes silent, it keeps the last minute of the connection, to find out why.
 
 ## [0.1.2](https://github.com/AJL713/spam/releases/tag/v0.1.2)
 
