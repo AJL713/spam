@@ -53,7 +53,8 @@ Settings > System > Bluetooth Audio.
   (A connects or disconnects) and Pair New Headset.
 - **Volume:** the volume buttons move the headset's own volume. If yours is too quiet
   or does not respond, add `bluetooth_volume=software` to `Config/spam.conf`.
-- **Trouble:** `Logs/btaudio.log` on the card records every search, pairing and connect.
+- **Trouble:** `Logs/btaudio.log` on the card records every startup, search, pairing
+  and connect. It includes headset names, so read it before you share it.
 
 Only audio devices are listed. Controllers and keyboards are not supported.
 
