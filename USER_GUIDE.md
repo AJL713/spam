@@ -11,6 +11,8 @@ get the same build but have not been tried.
 > **Power off fully before you remove or insert the card.** Closing the lid only puts the
 > handheld to sleep, and swapping the card while it sleeps can corrupt it. Hold POWER for
 > about 10 seconds, until the screen and the LED are off, then take the card out.
+> If you forget, spam checks the card when it wakes and restarts if it was changed. That
+> is a safety net: it can miss small edits, and it needs Deep Sleep to be on.
 
 ## Install or update a build
 
@@ -53,7 +55,8 @@ Settings > System > Bluetooth Audio.
   (A connects or disconnects) and Pair New Headset.
 - **Volume:** the volume buttons move the headset's own volume. If yours is too quiet
   or does not respond, add `bluetooth_volume=software` to `Config/spam.conf`.
-- **Trouble:** `Logs/btaudio.log` on the card records every search, pairing and connect.
+- **Trouble:** `Logs/btaudio.log` on the card records every startup, search, pairing
+  and connect. It includes headset names, so read it before you share it.
 
 Only audio devices are listed. Controllers and keyboards are not supported.
 
@@ -95,6 +98,9 @@ password = "your-ra-password"
 Closing the lid puts the handheld into deep sleep. Press POWER to wake it. It powers
 off by itself after the time in Power Off After. Settings > System > Sleep has Deep Sleep, Power Off After, Wake on Lid
 Open (uses more power asleep) and CPU Scaling (needs a restart).
+
+If the handheld restarts when you wake it, the card was changed or could not be read. Your
+game was saved when the lid closed.
 
 If the handheld will not wake, or games stutter, and you cannot reach the menu, put the
 card in a computer and create `Config/power.conf` with one or both of these lines:

@@ -5,7 +5,8 @@
 # case the lid reopens, lets btaudio.sh disconnect the headset and power the radio down,
 # then suspends to RAM. A clock alarm wakes the device when the lid has been shut for the
 # power-off time, and lid.sh then powers it off. If the kernel will not suspend, the script
-# exits and slot's own lid timer carries on as before.
+# exits and slot's own lid timer carries on as before. cardcheck.sh restarts the device if
+# the card was swapped or edited in the meantime.
 #
 # Config/power.conf, every line optional:
 #   suspend=off         keep slot's old behaviour, awake with the screen off
@@ -26,6 +27,7 @@ CONF="${AGS_POWER_CONF:-$SD/Config/power.conf}"
 TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
 POWER_STATE="${AGS_POWER_STATE:-/sys/power/state}"
 RTC="${AGS_RTC:-/sys/class/rtc/rtc0}"
+RTCS="${AGS_RTCS:-/sys/class/rtc}"
 GRACE="${AGS_SLEEP_GRACE:-10}"
 TRIES="${AGS_SLEEP_TRIES:-3}"
 RETRY_S="${AGS_SLEEP_RETRY_S:-3}"
@@ -57,10 +59,32 @@ clock() {
 	cat "$RTC/since_epoch" 2>/dev/null || date +%s
 }
 
-set_alarm() {
-	[ -w "$RTC/wakealarm" ] || return 1
-	echo 0 > "$RTC/wakealarm" 2>/dev/null
-	echo "$1" > "$RTC/wakealarm" 2>/dev/null
+# There are two clocks: rtc0 is a separate chip, rtc1 (sunxi-rtc) is in the processor. An
+# alarm on rtc0 alone once let the device sleep for hours past its power-off time, and
+# BaseOS tested its wake alarms on rtc1. So both are set, by seconds from now because they
+# may not agree on the time, and the log says which one rang.
+set_alarms() {
+	alarms=
+	for r in "$RTCS"/rtc*; do
+		[ -w "$r/wakealarm" ] || continue
+		echo 0 > "$r/wakealarm" 2>/dev/null
+		echo "+$1" > "$r/wakealarm" 2>/dev/null && alarms="$alarms ${r##*/}"
+	done
+}
+
+# The kernel empties an alarm once it has rung.
+rang() {
+	rung=
+	for r in $alarms; do
+		[ -n "$(cat "$RTCS/$r/wakealarm" 2>/dev/null)" ] || rung="$rung $r"
+	done
+	echo "${rung:- none}"
+}
+
+clear_alarms() {
+	for r in "$RTCS"/rtc*; do
+		[ -w "$r/wakealarm" ] && echo 0 > "$r/wakealarm" 2>/dev/null
+	done
 }
 
 before() {
@@ -72,7 +96,7 @@ before() {
 }
 
 after() {
-	[ -w "$RTC/wakealarm" ] && echo 0 > "$RTC/wakealarm" 2>/dev/null
+	clear_alarms
 	# BaseOS sets 16 at boot; put it back in case lid_wake changed it.
 	[ -w "$PSY/os_sleep" ] && printf 16 > "$PSY/os_sleep" 2>/dev/null
 	[ -f "$MIXER" ] && $ALSACTL --file "$MIXER" restore > /dev/null 2>&1
@@ -84,10 +108,11 @@ after() {
 slumber() {
 	tries=0
 	while :; do
-		if [ "$(clock)" -ge "$1" ]; then
+		left=$(($1 - $(clock)))
+		if [ "$left" -le 0 ]; then
+			log "time to power off, $((-left))s late"
 			return 2
 		fi
-		set_alarm "$1" || log "no clock alarm, sleeping until POWER is pressed"
 		if [ -w "$PSY/os_sleep" ]; then
 			# 16 is the stock deep standby: POWER wakes, the lid does not.
 			if [ "$(conf lid_wake)" = on ]; then
@@ -96,10 +121,27 @@ slumber() {
 				printf 16 > "$PSY/os_sleep"
 			fi
 		fi
+		# With no "woke" line after this one, the device restarted or was turned off asleep.
+		log "sleeping, power-off in ${left}s"
+		card_hold
+		# That can take seconds. Without these two looks, a lid opened in the meantime would
+		# be missed, and an alarm due in the meantime would ring before the sleep and be lost.
+		if ! lid_shut; then
+			slot_go
+			log "lid opened just before the sleep, staying awake"
+			return 0
+		fi
+		left=$(($1 - $(clock)))
+		if [ "$left" -le 0 ]; then
+			slot_go
+			continue
+		fi
+		set_alarms "$left"
 		t0="$(clock)"
 		echo mem > "$POWER_STATE" 2>/dev/null
 		rc=$?
 		slept=$(($(clock) - t0))
+		card_release
 		if [ "$rc" -ne 0 ] && [ "$slept" -le "$SLEPT_S" ]; then
 			tries=$((tries + 1))
 			[ "$tries" -lt "$TRIES" ] || return 1
@@ -107,6 +149,7 @@ slumber() {
 			continue
 		fi
 		tries=0
+		log "alarms set:${alarms:- none}, rang:$(rang)"
 		# Right after a wake the lid sensor can still read shut for a moment. Going by one
 		# reading put the device back to sleep a second after POWER woke it, with the game
 		# already on screen and playing. So the lid gets a few seconds to read open.
@@ -123,6 +166,11 @@ slumber() {
 		log "woke after ${slept}s, lid still shut after ${looks}s, sleeping again"
 	done
 }
+
+. "$SYS/cardcheck.sh"
+# slot must never be left paused, whatever stops this script.
+trap slot_go EXIT
+trap 'exit 1' HUP INT TERM
 
 # 1: the lid opened while waiting.
 wait_for_sync() {

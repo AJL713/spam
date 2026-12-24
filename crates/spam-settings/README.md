@@ -31,6 +31,9 @@ code only forwards the new rows there.
   restarts (deep sleep, power-on) and then is gone.
 - **Bluetooth log.** `Logs/btaudio.log` on the card records every scan, pairing, connect
   and route change with what bluetoothctl said, for when a headset will not pair.
+  Each start begins with `=== boot`. `services ready` means the radio came up. `start failed
+  at radio`, `bluetoothd` or `adapter` names the step that did not, followed by the state of
+  every part, what `rtk_hciattach` printed and the kernel's radio messages.
 - **Boot logo.** Left and right on the row change the logo. A opens a preview that shows
   the whole screen as the next power-on will: left and right browse, A uses the logo on
   screen, X stars it as a favorite, Y hides the bar, B goes back and changes nothing. The

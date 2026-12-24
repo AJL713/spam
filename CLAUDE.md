@@ -30,6 +30,7 @@ spam is a fork of slot (a Rust frontend for the Anbernic RG SP handheld, running
 - A build holds only `System` and `README.txt` (`card/check-tree.sh` enforces it). Any other folder, even empty, wipes the player's own when Finder replaces it. slot creates its folders at startup.
 - The SD card is mounted `noexec`: scripts must be run as `sh script.sh`, not executed directly.
 - Bluetooth radio has one owner: slot's `rtk_hciattach`. Never run BaseOS `setBluetooth.sh` alongside it.
+- `sleep.sh` pauses slot (SIGSTOP) and sums up the card before a suspend (`cardcheck.sh`). Between that and the check after the wake, nothing may write to the card, not even a log line.
 - User-facing change means update `USER_GUIDE.md` (shipped on the card as README.txt).
 - `Config/bootlogo.bmp` is shown as-is on black, so use a full 720x480 image.
 
