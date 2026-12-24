@@ -32,3 +32,7 @@
 # RetroAchievements login: never commit (see CLAUDE.md)
 /Config/retroachievements.toml
 /card/Config/retroachievements.toml
+
+# Results of tools/rig: may hold saves and logs
+rig-out/
+__pycache__/
