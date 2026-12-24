@@ -11,6 +11,9 @@ CLOSED="${AGS_LID_CLOSED:-/run/slot-lid.closed}"
 BUSY="${AGS_SYNC_BUSY:-/run/spam-sync.busy}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
 INTERVAL="${AGS_LID_INTERVAL:-5}"
+SEEN="${AGS_LID_SEEN:-/run/slot-lid.seen}"
+# Checks run every few seconds, so a longer gap between two means the device slept.
+GAP="${AGS_LID_GAP:-30}"
 GRACE="${AGS_LID_GRACE:-60}"
 RMMOD="${AGS_RMMOD:-rmmod}"
 SYNC="${AGS_SYNC:-sync}"
@@ -62,6 +65,8 @@ check() {
 		return 1
 	fi
 	t="$(now)"
+	seen="$(cat "$SEEN" 2>/dev/null)"
+	echo "$t" > "$SEEN"
 	# The lid time starts when the sync ends. A file older than 20 minutes is a leftover.
 	if [ -n "$(find "$BUSY" -mmin -20 2>/dev/null)" ]; then
 		echo "$t" > "$CLOSED"
@@ -70,6 +75,11 @@ check() {
 	if [ ! -s "$CLOSED" ]; then
 		echo "$t" > "$CLOSED"
 		return 1
+	fi
+	# Only time awake counts. sleep.sh times the sleep itself, and counting it here turned
+	# the device off just as it was being woken after a long one.
+	if [ -n "$seen" ] && [ $((t - seen)) -gt "$GAP" ]; then
+		echo $(($(cat "$CLOSED") + t - seen)) > "$CLOSED"
 	fi
 	shut=$((t - $(cat "$CLOSED")))
 	[ "$shut" -ge $(($(minutes) * 60 + GRACE)) ] || return 1

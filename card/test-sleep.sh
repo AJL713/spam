@@ -16,9 +16,12 @@ fail() {
 # suspend, by the amount in $TMP/nap (how long the fake kernel stays asleep).
 setup() {
 	rm -rf "$TMP"/*
-	mkdir -p "$TMP/psy" "$TMP/rtc" "$TMP/run" "$TMP/sys" "$TMP/bin"
+	mkdir -p "$TMP/psy" "$TMP/rtc" "$TMP/rtcs/rtc0" "$TMP/rtcs/rtc1" "$TMP/run" "$TMP/sys" "$TMP/bin"
+	cp "$HERE/System/cardcheck.sh" "$TMP/sys/"
 	echo 1000 > "$TMP/rtc/since_epoch"
-	: > "$TMP/rtc/wakealarm"
+	: > "$TMP/rtcs/rtc0/wakealarm"
+	: > "$TMP/rtcs/rtc1/wakealarm"
+	: > "$TMP/mounts"
 	echo 0 > "$TMP/psy/hallkey"
 	echo 16 > "$TMP/psy/os_sleep"
 	echo "freeze mem" > "$TMP/state"
@@ -50,6 +53,7 @@ setup() {
 run() {
 	AGS_SYS="$TMP/sys" AGS_RUN="$TMP/run" AGS_PSY="$TMP/psy" AGS_POWER_CONF="$TMP/power.conf" \
 		AGS_TRACE="$TMP/trace.log" AGS_POWER_STATE="$TMP/state" AGS_RTC="$TMP/rtc" \
+		AGS_RTCS="$TMP/rtcs" AGS_MOUNTS="$TMP/mounts" AGS_SLOT_PID=none \
 		AGS_ALSACTL="$TMP/bin/alsactl" AGS_SYNC="$TMP/bin/sync" AGS_SLEEP="$TMP/bin/sleep" \
 		sh "$SCRIPT"
 	# btaudio wake runs in the background.
@@ -99,7 +103,9 @@ grep -q 'alsactl .* restore' "$TMP/calls.log" || fail "did not restore the mixer
 grep -q 'btaudio wake' "$TMP/calls.log" || fail "did not wake Bluetooth"
 grep -q 'led once' "$TMP/calls.log" || fail "did not put the light back"
 grep -qx 'lid off 180' "$TMP/calls.log" || fail "did not power off at the lid time: $(cat "$TMP/calls.log")"
-[ "$(cat "$TMP/rtc/wakealarm")" = 0 ] || fail "left the clock alarm set"
+[ "$(cat "$TMP/rtcs/rtc0/wakealarm" "$TMP/rtcs/rtc1/wakealarm" | tr -d '\n')" = 00 ] || fail "left a clock alarm set"
+grep -q 'power-off in 180s$' "$TMP/trace.log" && grep -q 'alarms set: rtc0 rtc1, rang: none$' "$TMP/trace.log" || fail "did not set both clocks: $(cat "$TMP/trace.log")"
+grep -q 'time to power off, [0-9]*s late' "$TMP/trace.log" || fail "did not log how late the power-off was"
 [ ! -e "$TMP/run/slot-sleep.pid" ] || fail "left its pid file"
 sed -n '1p' "$TMP/calls.log" | grep -q 'btaudio sleep' || fail "Bluetooth was not the first thing put to sleep"
 
@@ -160,6 +166,26 @@ cat > "$TMP/bin/sleep" <<-END
 END
 run
 suspended && fail "suspended although the lid opened during the sync"
+
+# The card check before the sleep takes time. SLOW stands in for it: it runs with the sync
+# that comes right before the suspend.
+slow() {
+	printf '#!/bin/sh\necho sync >> "%s"\n[ "$(grep -c sync "%s")" = 2 ] || exit 0\n%s\n' \
+		"$TMP/calls.log" "$TMP/calls.log" "$1" > "$TMP/bin/sync"
+}
+
+setup
+slow "echo 1 > '$TMP/psy/hallkey'"
+run
+suspended && fail "slept although the lid opened during the card check"
+grep -q 'lid opened just before' "$TMP/trace.log" || fail "did not notice the lid opening during the card check"
+
+# The power-off time passes during the check: an alarm set now would never ring.
+setup
+slow "echo 1500 > '$TMP/rtc/since_epoch'"
+run
+suspended && fail "slept with the power-off time already past"
+grep -qx 'lid off 180' "$TMP/calls.log" || fail "did not power off when its time passed during the card check"
 
 if [ "$FAILS" -gt 0 ]; then
 	echo "$FAILS failed"
