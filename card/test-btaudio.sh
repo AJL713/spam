@@ -13,6 +13,9 @@ fail() {
 	FAILS=$((FAILS + 1))
 }
 
+# bluetoothctl once bluetoothd has the adapter.
+READY='show) echo "Controller 00:11:22:33:44:55 rgsp [default]";;'
+
 # Each fake logs its arguments, then runs the lines it was given.
 make_fake() {
 	name="$1"
@@ -57,9 +60,9 @@ reset() {
 	mkdir -p "$TMP/store/00:11:22:33:44:55/cache"
 	: > "$TMP/store/00:11:22:33:44:55/settings"
 	if [ "$2" = yes ]; then
-		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: yes"; echo "	Paired: yes";; esac'
+		make_fake bluetoothctl 'case "$1" in '"$READY"' info) echo "	Connected: yes"; echo "	Paired: yes";; esac'
 	else
-		make_fake bluetoothctl 'case "$1" in info) echo "	Connected: no";; esac'
+		make_fake bluetoothctl 'case "$1" in '"$READY"' info) echo "	Connected: no";; esac'
 	fi
 	if [ "$3" = yes ]; then
 		make_fake bluealsa-aplay "echo 'bluealsa:DEV=$MAC,PROFILE=a2dp,SRV=org.bluealsa'"
@@ -72,14 +75,16 @@ reset() {
 	make_fake pidof 'exit 1'
 	make_fake killall
 	make_fake dbus-send
+	make_fake dmesg 'echo "[1.85] sunxi-wlan: power off"; echo "[2.30] Bluetooth: hci0 up"; echo "[2.40] usb: unrelated"'
 }
 
 bt() {
 	AGS_RUN="$TMP/run" AGS_BT_STORE="$TMP/store" AGS_SLOTLINK="$TMP/bin/slotlink" \
 		AGS_BLUETOOTHCTL="$TMP/bin/bluetoothctl" AGS_BLUEALSA="$TMP/bin/bluealsa" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_SYSTEMCTL="$TMP/bin/systemctl" \
-		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 AGS_BT_READY_S=0 \
+		AGS_PIDOF="$TMP/bin/pidof" AGS_KILLALL="$TMP/bin/killall" AGS_BT_SETTLE_S=0 AGS_BT_LETGO_S=0 AGS_BT_READY_S="${READY_S:-0}" \
 		AGS_SPAM_CONF="$TMP/spam.conf" AGS_BT_LOG="$TMP/btaudio.log" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
+		AGS_DMESG="$TMP/bin/dmesg" AGS_NET_SYS="$TMP/net" AGS_BT_SYS="$TMP/bt" AGS_BT_ASK_S=1 AGS_RELEASE="$TMP/release" \
 		sh "$SCRIPT" "$@"
 }
 
@@ -167,7 +172,7 @@ grep -q "connect $MAC" "$TMP/bluetoothctl.log" || fail "a stale busy flag parked
 # A search is classic Bluetooth only, and starts from a clean list so that no device keeps
 # a Low Energy sighting. Paired headsets are kept.
 reset yes yes yes
-make_fake bluetoothctl 'case "${1:-}" in "") cat >> "'"$TMP"'/btctl.stdin";; devices) echo "Device '"$MAC"' Buds"; echo "Device 11:22:33:44:55:66 Stale"; echo "Device 22:22:33:44:55:66 Telly";; info) echo "	Connected: yes"; case "$2" in 22:*) echo "	Icon: video-display";; *) echo "	Icon: audio-headphones";; esac;; esac'
+make_fake bluetoothctl 'case "${1:-}" in '"$READY"' "") cat >> "'"$TMP"'/btctl.stdin";; devices) echo "Device '"$MAC"' Buds"; echo "Device 11:22:33:44:55:66 Stale"; echo "Device 22:22:33:44:55:66 Telly";; info) echo "	Connected: yes"; case "$2" in 22:*) echo "	Icon: video-display";; *) echo "	Icon: audio-headphones";; esac;; esac'
 AGS_BT_SCAN_S=0 bt scan > "$TMP/scan.out" || fail "scan exited $?"
 grep -qx 'transport bredr' "$TMP/btctl.stdin" || fail "the search was not limited to classic Bluetooth"
 grep -qx 'scan on' "$TMP/btctl.stdin" || fail "the search did not start"
@@ -179,11 +184,11 @@ grep -q "pairable on" "$TMP/bluetoothctl.log" || fail "the adapter was not made 
 
 # The in-game shortcut pairs the first unpaired headset the search finds.
 reset no yes yes
-make_fake bluetoothctl 'case "${1:-}" in "") cat >/dev/null;; devices) echo "Device '"$MAC"' Buds Pro";; info) echo "	Connected: yes"; echo "	Paired: yes"; echo "	Icon: audio-headset";; esac'
+make_fake bluetoothctl 'case "${1:-}" in '"$READY"' "") cat >/dev/null;; devices) echo "Device '"$MAC"' Buds Pro";; info) echo "	Connected: yes"; echo "	Paired: yes"; echo "	Icon: audio-headset";; esac'
 out="$(AGS_BT_SCAN_S=0 bt quickpair)" || fail "quickpair exited $?"
 [ "$out" = "Buds Pro" ] || fail "quickpair printed '$out', want the headset name"
 grep -q "pair $MAC" "$TMP/bluetoothctl.log" || fail "quickpair did not pair the headset it found"
-make_fake bluetoothctl 'case "${1:-}" in "") cat >/dev/null;; esac'
+make_fake bluetoothctl 'case "${1:-}" in '"$READY"' "") cat >/dev/null;; esac'
 out="$(AGS_BT_SCAN_S=0 bt quickpair)" || fail "quickpair with nothing around exited $?"
 [ "$out" = none ] || fail "quickpair with nothing around printed '$out'"
 
@@ -200,7 +205,7 @@ bt connect "$MAC" || fail "connect exited $?"
 
 # Each call that fails is logged with what bluetoothctl said; the passes without a call are not.
 reset yes no no
-make_fake bluetoothctl 'case "$1" in --timeout) echo "Failed to connect: org.bluez.Error.Failed";; info) echo "	Connected: no";; esac'
+make_fake bluetoothctl 'case "$1" in '"$READY"' --timeout) echo "Failed to connect: org.bluez.Error.Failed";; info) echo "	Connected: no";; esac'
 for n in 1 2 3 4 5; do bt once; done
 [ "$(grep -c "reconnect $MAC try . failed: Failed to connect" "$TMP/btaudio.log")" = 3 ] || fail "five passes logged $(grep -c "reconnect $MAC" "$TMP/btaudio.log") failed calls, not 3"
 [ ! -e "$TMP/run/slotbt.busy" ] || fail "scan left the busy flag"
@@ -244,7 +249,9 @@ bt stop || fail "stop exited $?"
 reset yes yes yes
 bt once
 : > "$TMP/slotlink.log"
+lines="$(wc -l < "$TMP/btaudio.log")"
 bt sleep || fail "sleep exited $?"
+[ "$(wc -l < "$TMP/btaudio.log")" = "$lines" ] || fail "the card was written to while going to sleep"
 [ ! -e "$TMP/run/slotbt.audio" ] || fail "sleep left the route"
 [ ! -e "$TMP/run/slotbt.hold" ] || fail "sleep left the radio held"
 grep -q "disconnect $MAC" "$TMP/bluetoothctl.log" || fail "sleep did not disconnect the headset"
@@ -254,6 +261,7 @@ grep -qx 'bt down' "$TMP/slotlink.log" || fail "sleep did not hand the radio bac
 bt once || fail "once while asleep exited $?"
 [ ! -s "$TMP/slotlink.log" ] || fail "the loop woke the radio while asleep"
 bt wake || fail "wake exited $?"
+grep -q "stopped playing to $MAC" "$TMP/btaudio.log" || fail "what was logged while asleep was lost"
 grep -qx 'bt up' "$TMP/slotlink.log" || fail "wake did not bring the radio back"
 [ "$(cat "$TMP/run/slotbt.audio" 2>/dev/null)" = "$MAC" ] || fail "wake did not route the headset again"
 
@@ -276,6 +284,68 @@ rm -f "$TMP/systemctl.log"
 bt once || fail "a second pass while switched off exited $?"
 [ ! -e "$TMP/systemctl.log" ] || fail "switched off, but BlueZ was stopped on every pass"
 rm -f "$TMP/spam.conf"
+
+# Startup trouble. Each failed step is logged once, then again on the sixth pass, with what
+# is needed to tell a missing radio from a missing daemon.
+reset yes no no
+make_fake slotlink 'exit 1'
+echo "attached, no hci0 after 20 checks, rtk_hciattach running at 6.9" > "$TMP/run/slotbt.radio"
+echo "Realtek Bluetooth WARN: OP_H5_SYNC Transmission timeout" > "$TMP/run/slotbt.attach"
+for n in 1 2 3 4 5; do bt once && fail "pass $n succeeded without a radio"; done
+[ "$(grep -c 'start failed at radio' "$TMP/btaudio.log")" = 1 ] || fail "a radio that stays away was logged on every pass"
+grep -q 'no hci0 after 20 checks' "$TMP/btaudio.log" || fail "how the attach ended was not logged"
+grep -q 'OP_H5_SYNC' "$TMP/btaudio.log" || fail "what rtk_hciattach printed was not logged"
+grep -q 'sunxi-wlan: power off' "$TMP/btaudio.log" || fail "the kernel's radio lines were not logged"
+grep -q 'unrelated' "$TMP/btaudio.log" && fail "unrelated kernel lines were logged"
+bt once && fail "pass 6 succeeded without a radio"
+grep -q 'start failed at radio (pass 6' "$TMP/btaudio.log" || fail "a radio still away after a minute was not logged again"
+make_fake slotlink
+bt once
+grep -q 'services ready .* 6 failed passes before' "$TMP/btaudio.log" || fail "the recovery was not logged"
+bt once
+[ "$(grep -c 'services ready' "$TMP/btaudio.log")" = 1 ] || fail "ready was logged on every pass"
+
+reset yes no no
+make_fake systemctl 'exit 1'
+bt once && fail "once succeeded without bluetoothd"
+grep -q 'start failed at bluetoothd' "$TMP/btaudio.log" || fail "a bluetoothd that did not start was not logged"
+
+# No adapter yet: the quick tries are kept for when there is one.
+reset yes no no
+make_fake bluetoothctl 'case "$1" in show) echo "No default controller available";; info) echo "	Connected: no";; esac'
+for n in 1 2 3 4; do bt once || fail "pass $n without an adapter exited $?"; done
+grep -q 'start failed at adapter.*No default controller' "$TMP/btaudio.log" || fail "a missing adapter was not logged"
+[ ! -e "$TMP/run/slotbt.tries" ] || fail "tries were used up while there was no adapter"
+grep -q "connect $MAC" "$TMP/bluetoothctl.log" && fail "a headset was called without an adapter"
+grep -q "reconnect" "$TMP/btaudio.log" && fail "a call that never went out was logged"
+
+# bluetoothctl waits for ever for a bluetoothd that is not there. The loop must not.
+reset yes no no
+make_fake bluetoothctl 'exec sleep 60'
+before="$(date +%s)"
+bt once || fail "once with a silent bluetoothd exited $?"
+[ "$(($(date +%s) - before))" -lt 30 ] || fail "a silent bluetoothd hung the loop"
+grep -q -e 'show exited 124' -e 'show exited 143' "$TMP/btaudio.log" || fail "a silent bluetoothd was not logged"
+
+# The same when it exits cleanly on being stopped, which hides the timeout from its exit code.
+reset yes no no
+make_fake bluetoothctl 'trap "exit 0" TERM' 'sleep 60 >/dev/null 2>&1 & wait'
+before="$(date +%s)"
+READY_S=2 bt once || fail "once with a bluetoothd that never answers exited $?"
+[ "$(($(date +%s) - before))" -lt 30 ] || fail "a bluetoothd that never answers held the loop"
+
+# With no daemon running the adapter is not asked for: bluetoothctl aborts without D-Bus.
+reset no no no
+echo 'BASEOS_BUILD=v1.5.5' > "$TMP/release"
+bt loop &
+loop=$!
+n=0
+while ! grep -q 'snapshot at start: store' "$TMP/btaudio.log" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+pkill -P "$loop" 2>/dev/null || true
+kill "$loop" 2>/dev/null || true
+wait "$loop" 2>/dev/null || true
+grep -q '=== boot: BaseOS v1.5.5, Bluetooth on, 0 paired' "$TMP/btaudio.log" || fail "the start of the loop was not logged"
+[ ! -e "$TMP/bluetoothctl.log" ] || fail "bluetoothctl was run with no bluetoothd"
 
 bt sideways 2>/dev/null && rc=0 || rc=$?
 [ "$rc" = 2 ] || fail "bad verb exited $rc, want 2"
