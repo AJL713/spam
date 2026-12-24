@@ -24,6 +24,7 @@ set -u
 RUN="${AGS_RUN:-/run}"
 SD="${SLOT_ROOT:-/mnt/sdcard}"
 CONF="${AGS_SPAM_CONF:-$SD/Config/spam.conf}"
+STORE="${AGS_BT_STORE:-/var/lib/bluetooth}"
 LOG="${AGS_BTWATCH_LOG:-$SD/Logs/btwatch.log}"
 DBUS_SEND="${AGS_DBUS_SEND:-dbus-send}"
 HCICONFIG="${AGS_HCICONFIG:-hciconfig}"
@@ -36,6 +37,9 @@ EVERY="${AGS_BTWATCH_EVERY:-5}"
 KEEP=12
 # Fewer packets than this between two lines is no sound. Playing sends hundreds.
 QUIET=10
+# Looks further apart than this many seconds mean the device slept in between: the time since
+# power-on goes on counting during a sleep, and this script does not.
+GAP=$((EVERY + 7))
 # The shortest time in seconds between two recordings of silence.
 APART=60
 
@@ -53,6 +57,8 @@ mac=
 flat=0
 silent=
 saved=
+heard=
+looked=
 
 up() {
 	read -r now _ < "$UPTIME" 2>/dev/null || now=0
@@ -80,11 +86,11 @@ note() {
 
 # What happened, the last minute, and the processor time this script has used so far.
 record() {
+	# Outside the braces: they run in a subshell, which would count only its own time.
+	times > "$COST" 2>/dev/null
 	{
 		note "$*"
 		[ -f "$TRAIL" ] && tail -n "$KEEP" "$TRAIL" | sed 's/^/  /'
-		# Not in $( ): a subshell would count its own time.
-		times > "$COST" 2>/dev/null
 		echo "  processor time used by this recorder (itself, then what it ran): $(tr '\n' ' ' < "$COST")"
 	} | save
 }
@@ -154,15 +160,18 @@ sample() {
 	fi
 }
 
-# Two quiet lines in a row are silence. It is recorded once, and again when it ends.
+# Two quiet lines in a row are silence. It is recorded once, and again when it ends. Only
+# after sound was seen leaving: a radio driver that does not count packets always shows 0.
 judge() {
 	[ "$sent" = '?' ] && return 0
 	if [ "$sent" -ge "$QUIET" ]; then
 		[ -n "$silent" ] && note "sound is leaving the radio again after $((${now%%.*} - silent))s" | save
+		heard=yes
 		flat=0
 		silent=
 		return 0
 	fi
+	[ -n "$heard" ] || return 0
 	flat=$((flat + 1))
 	[ "$flat" -eq 2 ] || return 0
 	silent="${now%%.*}"
@@ -178,6 +187,7 @@ begin() {
 	mac="$1"
 	flat=0
 	silent=
+	heard=
 	last_tx=
 	last_rx=
 	lines=0
@@ -186,11 +196,18 @@ begin() {
 	note "watching $(short "$mac")" | save
 }
 
+# btaudio.sh trusts a headset when it pairs it, and forgetting one removes its file.
+known() {
+	grep -q '^Trusted=true' "$STORE"/*/"$mac"/info 2>/dev/null
+}
+
 why() {
 	if [ "$(cat "$PARKED" 2>/dev/null)" = "$mac" ]; then
 		echo "disconnected by hand"
 	elif [ "$(sed -n 's/^bluetooth=//p' "$CONF" 2>/dev/null | tail -1)" = off ]; then
 		echo "Bluetooth Audio turned off"
+	elif ! known; then
+		echo "forgotten in the Headsets list"
 	elif [ -n "$to" ] && [ "$to" != "$mac" ]; then
 		echo "left, the sound moved to $(short "$to")"
 	elif [ -n "$to" ]; then
@@ -208,12 +225,17 @@ finish() {
 }
 
 once() {
-	# Sleep disconnects the headset on purpose, and the card is off limits until the wake.
-	if [ -e "$ASLEEP" ]; then
+	up
+	gap=$((${now%%.*} - ${looked:-${now%%.*}}))
+	looked="${now%%.*}"
+	# Sleep disconnects the headset on purpose. A short one can begin and end between two
+	# looks, and only the gap in time shows it.
+	if [ -e "$ASLEEP" ] || [ "$gap" -gt "$GAP" ]; then
 		mac=
 		rm -f "$TRAIL"
-		return 0
 	fi
+	# The card is off limits until the wake.
+	[ -e "$ASLEEP" ] && return 0
 	to=
 	[ -s "$ROUTE" ] && read -r to < "$ROUTE"
 	# A quick off and on between two looks leaves the same address in a newer file.

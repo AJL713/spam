@@ -82,6 +82,6 @@ body:
     attributes:
       label: Logs
       description: >-
-        From the Logs folder on the card (btaudio.log for Bluetooth, slot.log for the rest).
+        From the Logs folder on the card (btaudio.log and btwatch.log for Bluetooth, slot.log for the rest).
         Read the log first and remove your Wi-Fi name or anything else personal.
       render: text

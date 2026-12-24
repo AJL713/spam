@@ -126,6 +126,10 @@ reset() {
 	echo 1000 > "$TMP/acl"
 	echo 300 > "$TMP/rate"
 	echo 0 > "$TMP/step"
+	for m in "$MAC" "$OTHER"; do
+		mkdir -p "$TMP/store/00:00:00:00:00:01/$m"
+		echo 'Trusted=true' > "$TMP/store/00:00:00:00:00:01/$m/info"
+	done
 	echo "$MAC" > "$ROUTE"
 }
 
@@ -133,7 +137,7 @@ reset() {
 run() {
 	cat > "$TMP/scenario"
 	AGS_RUN="$RUN" SLOT_ROOT="$TMP/card" AGS_DBUS_SEND="$TMP/bin/dbus-send" \
-		AGS_HCICONFIG="$TMP/bin/hciconfig" AGS_NET_SYS="$TMP/net" AGS_UPTIME="$TMP/uptime" \
+		AGS_HCICONFIG="$TMP/bin/hciconfig" AGS_NET_SYS="$TMP/net" AGS_BT_STORE="$TMP/store" AGS_UPTIME="$TMP/uptime" \
 		AGS_LOADAVG="$TMP/load" AGS_SLEEP="$TMP/bin/sleep" \
 		$SHELL_CMD "$SCRIPT" loop > "$TMP/out" 2>&1 || true
 	# Anything the script complains about would be lost on the device.
@@ -189,6 +193,12 @@ run <<'S'
 rm $ROUTE
 S
 has 'lost, nobody asked for it' || fail "a lost link was not named"
+reset
+run <<S
+:
+rm -r \$T/store/00:00:00:00:00:01/$MAC \$ROUTE
+S
+has 'forgotten in the Headsets list' || fail "a forgotten headset was not named"
 
 # Off and on again between two looks. BusyBox compares file times in whole seconds.
 reset
@@ -238,6 +248,7 @@ S
 has 'no sound leaving' && fail "one quiet look was called silence"
 reset
 run <<'S'
+:
 echo 0 > $T/rate
 :
 echo 300 > $T/rate
@@ -273,6 +284,37 @@ S
 [ ! -e "$TMP/wrote" ] || fail "wrote to the card while asleep"
 has 'lost, nobody' && fail "sleep was called a lost link"
 [ "$(count_of 'watching')" = 2 ] || fail "did not start again after a sleep"
+
+# A sleep that begins and ends between two looks: the headset is gone or back in a new file.
+reset
+run <<'S'
+:
+rm $ROUTE; echo "400.25 0" > $T/uptime
+:
+echo AA:BB:CC:DD:EE:FF > $ROUTE
+/bin/sleep 1.1; echo AA:BB:CC:DD:EE:FF > $ROUTE; echo "900.25 0" > $T/uptime
+:
+S
+{ has 'lost, nobody' || has 'stopped and'; } && fail "a short sleep was called a loss"
+[ "$(count_of 'watching')" = 3 ] || fail "did not start again after a short sleep"
+
+# A driver that does not count packets: every line says 0, and that is not silence.
+reset
+echo 0 > "$TMP/rate"
+run <<'S'
+:
+:
+:
+S
+has 'no sound leaving' && fail "a radio that never counted was called silent"
+
+# The time used is this script's own, not that of a fresh subshell.
+reset
+run <<'S'
+awk 'BEGIN { for (i = 0; i < 6000000; i++) x += i }'
+rm $ROUTE
+S
+grep 'processor time' "$LOG" | grep -q '[1-9]' || fail "the processor time is always zero"
 
 # A full log is put aside.
 reset
